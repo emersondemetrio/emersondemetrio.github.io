@@ -43,6 +43,7 @@ CSS must be compiled separately from Vite. When adding new Tailwind classes, run
 | `/labs/camera` | Camera |
 | `/labs/audio-fx` | AudioFx (Tone.js + FFmpeg) |
 | `/labs/white-noise` | WhiteNoise |
+| `/labs/emoji` | EmojiMaker (canvas + `gifenc`, Slack emoji PNG/GIF) |
 
 Old routes redirect to `/labs/*` equivalents via `Navigate`.
 

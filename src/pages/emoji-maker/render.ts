@@ -1,0 +1,198 @@
+// Everything an emoji is made of. The preview and the exported file are both
+// drawn by `drawFrame`, so what you see is exactly what you upload to Slack.
+
+export const SIZE = 128; // Slack renders custom emoji from a 128x128 square
+export const SLACK_MAX_BYTES = 128 * 1024; // Slack rejects emoji files over 128 KB
+
+export type FontId = "bold" | "tall" | "script" | "mono" | "serif";
+export type AnimationId = "none" | "shake" | "pulse" | "rainbow" | "scroll" | "flash";
+
+export type EmojiOptions = {
+  text: string;
+  font: FontId;
+  color: string;
+  background: string; // "none" = transparent
+  animation: AnimationId;
+  outline: boolean;
+};
+
+export const FONTS: { id: FontId; label: string; family: string; weight: string }[] = [
+  { id: "bold", label: "Bold", family: "Archivo", weight: "900" },
+  { id: "tall", label: "Tall", family: "Anton", weight: "400" },
+  { id: "script", label: "Script", family: "Pacifico", weight: "400" },
+  { id: "mono", label: "Mono", family: "Space Mono", weight: "700" },
+  { id: "serif", label: "Serif", family: "Spectral", weight: "500" },
+];
+
+// Fonts not already loaded by index.html. Injected only when this page opens.
+export const EXTRA_FONTS_URL =
+  "https://fonts.googleapis.com/css2?family=Anton&family=Pacifico&family=Space+Mono:wght@700&display=swap";
+
+export const COLORS = [
+  { name: "Red", value: "#ff3b30" },
+  { name: "Orange", value: "#ff9500" },
+  { name: "Yellow", value: "#ffcc00" },
+  { name: "Green", value: "#2eb67d" },
+  { name: "Blue", value: "#1d9bd1" },
+  { name: "Purple", value: "#8e44ad" },
+  { name: "Pink", value: "#ff2d92" },
+  { name: "Black", value: "#111111" },
+  { name: "White", value: "#ffffff" },
+];
+
+export const BACKGROUNDS = [
+  { label: "Transparent", value: "none" },
+  { label: "White", value: "#ffffff" },
+  { label: "Black", value: "#111111" },
+  { label: "Yellow", value: "#ffcc00" },
+  { label: "Red", value: "#ff3b30" },
+];
+
+export const ANIMATIONS: {
+  id: AnimationId;
+  label: string;
+  frames: number;
+  delay: number; // ms per frame
+}[] = [
+  { id: "none", label: "None", frames: 1, delay: 0 },
+  { id: "shake", label: "Shake", frames: 8, delay: 40 },
+  { id: "pulse", label: "Pulse", frames: 14, delay: 50 },
+  { id: "rainbow", label: "Rainbow", frames: 18, delay: 60 },
+  { id: "flash", label: "Flash", frames: 2, delay: 250 },
+  { id: "scroll", label: "Scroll", frames: 40, delay: 50 },
+];
+
+export const DEFAULT_OPTIONS: EmojiOptions = {
+  text: "ship\nit",
+  font: "bold",
+  color: "#ff3b30",
+  background: "none",
+  animation: "none",
+  outline: false,
+};
+
+export const getAnimation = (id: AnimationId) =>
+  ANIMATIONS.find((a) => a.id === id) ?? ANIMATIONS[0];
+
+const getFont = (id: FontId) => FONTS.find((f) => f.id === id) ?? FONTS[0];
+
+const fontCss = (id: FontId, px: number) => {
+  const f = getFont(id);
+  return `${f.weight} ${px}px "${f.family}"`;
+};
+
+export const loadFonts = async () => {
+  await Promise.all(
+    FONTS.map((f) => document.fonts.load(fontCss(f.id, 64), "Hg")),
+  ).catch(() => undefined);
+};
+
+/** ":ship-it:" style name Slack users type to use the emoji. */
+export const toSlug = (text: string) => {
+  const slug = text
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 100);
+  return slug || "emoji";
+};
+
+const contrastOf = (hex: string) => {
+  const n = parseInt(hex.replace("#", ""), 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#111111" : "#ffffff";
+};
+
+const roundRect = (ctx: CanvasRenderingContext2D, r: number) => {
+  ctx.beginPath();
+  ctx.moveTo(r, 0);
+  ctx.arcTo(SIZE, 0, SIZE, SIZE, r);
+  ctx.arcTo(SIZE, SIZE, 0, SIZE, r);
+  ctx.arcTo(0, SIZE, 0, 0, r);
+  ctx.arcTo(0, 0, SIZE, 0, r);
+  ctx.closePath();
+};
+
+/**
+ * Draws one frame. `frame` goes from 0 to frames - 1 of the chosen animation.
+ */
+export const drawFrame = (
+  ctx: CanvasRenderingContext2D,
+  o: EmojiOptions,
+  frame: number,
+  scale = 1, // draw at a higher resolution for crisp on-screen previews
+) => {
+  const anim = getAnimation(o.animation);
+  const t = anim.frames > 1 ? frame / anim.frames : 0; // 0..1, loops cleanly
+  const pad = 6;
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+
+  if (o.background !== "none") {
+    ctx.fillStyle = o.background;
+    roundRect(ctx, 22);
+    ctx.fill();
+  }
+
+  const text = o.text.trim() ? o.text : " ";
+  const scroll = o.animation === "scroll";
+  const lines = scroll ? [text.replace(/\s*\n\s*/g, " ")] : text.split("\n");
+
+  // Measure at 100px, then scale to fit the square.
+  ctx.font = fontCss(o.font, 100);
+  const ref = ctx.measureText("ÁHgjy|");
+  const lineH = ref.actualBoundingBoxAscent + ref.actualBoundingBoxDescent;
+  const widths = lines.map((l) => ctx.measureText(l).width || 1);
+  const maxW = Math.max(...widths);
+  const gap = 0.04 * lineH;
+  const blockH = lines.length * lineH + (lines.length - 1) * gap;
+
+  const room = SIZE - pad * 2;
+  let px = scroll
+    ? (room * 0.85 * 100) / lineH
+    : Math.min((room * 100) / maxW, (room * 100) / blockH);
+  if (o.animation === "pulse") px *= 0.86; // leave room to grow
+  if (o.outline) px *= 0.94;
+
+  const k = px / 100;
+  ctx.font = fontCss(o.font, px);
+  ctx.textAlign = scroll ? "left" : "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.lineJoin = "round";
+
+  // Animation transform
+  ctx.translate(SIZE / 2, SIZE / 2);
+  if (o.animation === "shake") {
+    const a = t * Math.PI * 2;
+    ctx.translate(Math.sin(a * 2) * 3, Math.cos(a * 3) * 2);
+    ctx.rotate(Math.sin(a) * 0.08);
+  }
+  if (o.animation === "pulse") {
+    const s = 1 + 0.14 * (0.5 - 0.5 * Math.cos(t * Math.PI * 2));
+    ctx.scale(s, s);
+  }
+
+  let fill = o.color;
+  if (o.animation === "rainbow") fill = `hsl(${Math.round(t * 360)}, 95%, 55%)`;
+  if (o.animation === "flash" && frame % 2 === 1) fill = contrastOf(o.color);
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = fill.startsWith("#") ? contrastOf(fill) : "#111111";
+  ctx.lineWidth = Math.max(2, px * 0.12);
+
+  const top = -(blockH * k) / 2 + ref.actualBoundingBoxAscent * k;
+  lines.forEach((line, i) => {
+    const y = top + i * (lineH + gap) * k;
+    let x = 0;
+    if (scroll) {
+      const w = widths[i] * k;
+      // from fully off the right edge to fully off the left edge
+      x = SIZE / 2 - t * (SIZE + w);
+    }
+    if (o.outline) ctx.strokeText(line, x, y);
+    ctx.fillText(line, x, y);
+  });
+};

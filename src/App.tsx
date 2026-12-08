@@ -17,6 +17,7 @@ import { DevDaily } from "./pages/dev-daily/dev-daily";
 import { Pasteable } from "./pages/pasteable/pasteable";
 import { AudioFx } from "./pages/audio-fx/audio-fx";
 import { WhiteNoise } from "./pages/white-noise/white-noise";
+import { EmojiMaker } from "./pages/emoji-maker/emoji-maker";
 import { ThemeProvider } from "./context/theme-context";
 
 const oldRoutes = [
@@ -70,6 +71,7 @@ export const App = () => (
             <Route path="/labs/camera" element={<Camera />} />
             <Route path="/labs/audio-fx" element={<AudioFx />} />
             <Route path="/labs/white-noise" element={<WhiteNoise />} />
+            <Route path="/labs/emoji" element={<EmojiMaker />} />
 
             {/* Old routes */}
             {oldRoutes.map(({ from, to }) => (

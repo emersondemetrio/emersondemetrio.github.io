@@ -251,4 +251,10 @@ export const experiments: Lab[] = [
     link: "#/labs/white-noise",
     repo: `${githubBaseUrl}/pages/white-noise/white-noise.tsx`,
   },
+  {
+    title: "Emoji Maker",
+    description: "Text to Slack emoji, PNG or animated GIF 🎉",
+    link: "#/labs/emoji",
+    repo: `${githubBaseUrl}/pages/emoji-maker/emoji-maker.tsx`,
+  },
 ];
