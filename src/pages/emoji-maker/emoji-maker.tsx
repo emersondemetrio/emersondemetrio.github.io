@@ -16,10 +16,13 @@ import {
   EXTRA_FONTS_URL,
   FontId,
   FONTS,
+  frameDelay,
   getAnimation,
   loadFonts,
   SIZE,
   SLACK_MAX_BYTES,
+  SPEED,
+  SPEED_PRESETS,
   toSlug,
   transformText,
 } from "./render";
@@ -53,6 +56,10 @@ const useEmojiOptions = () => {
       italic: params.get("it") === "1",
       shadow: params.get("sh") === "1",
       stack: params.get("st") === "1",
+      speed: (() => {
+        const v = Number(params.get("sp"));
+        return v >= SPEED.min && v <= SPEED.max ? v : DEFAULT_OPTIONS.speed;
+      })(),
     };
   }, [params]);
 
@@ -72,6 +79,7 @@ const useEmojiOptions = () => {
           ...(next.italic ? { it: "1" } : {}),
           ...(next.shadow ? { sh: "1" } : {}),
           ...(next.stack ? { st: "1" } : {}),
+          ...(next.speed !== 1 ? { sp: String(next.speed) } : {}),
         },
         { replace: true },
       );
@@ -216,6 +224,7 @@ export const EmojiMaker = () => {
   const [lastSize, setLastSize] = useState<number | null>(null);
 
   const anim = getAnimation(options.animation);
+  const delay = frameDelay(options);
   const slug = toSlug(transformText(options));
 
   // Draw the preview, frame by frame, at the same timing as the exported GIF.
@@ -225,7 +234,7 @@ export const EmojiMaker = () => {
     let raf = 0;
     let lastFrame = -1;
     const loop = (now: number) => {
-      const frame = anim.frames > 1 ? Math.floor(now / anim.delay) % anim.frames : 0;
+      const frame = anim.frames > 1 ? Math.floor(now / delay) % anim.frames : 0;
       if (frame !== lastFrame) {
         lastFrame = frame;
         drawFrame(ctx, options, frame, PREVIEW_SCALE);
@@ -236,7 +245,7 @@ export const EmojiMaker = () => {
     raf = requestAnimationFrame(loop);
     setLastSize(null);
     return () => cancelAnimationFrame(raf);
-  }, [options, anim, fontsReady]);
+  }, [options, anim, delay, fontsReady]);
 
   const download = async () => {
     setBusy(true);
@@ -400,6 +409,35 @@ export const EmojiMaker = () => {
                 </Pill>
               ))}
             </div>
+            {anim.frames > 1 && (
+              <div className="flex flex-col gap-2 mt-2">
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor="emoji-speed" className="text-sm font-semibold text-[var(--mx-muted)]">
+                    Speed
+                  </label>
+                  <span className="text-sm font-mono tabular-nums">
+                    {options.speed}× · {delay} ms/frame
+                  </span>
+                </div>
+                <input
+                  id="emoji-speed"
+                  type="range"
+                  min={SPEED.min}
+                  max={SPEED.max}
+                  step={SPEED.step}
+                  value={options.speed}
+                  onChange={(e) => update({ speed: Number(e.target.value) })}
+                  className="w-full h-11 cursor-pointer accent-[var(--mx-accent)]"
+                />
+                <div className="flex flex-wrap gap-2">
+                  {SPEED_PRESETS.map((p) => (
+                    <Pill key={p.label} active={options.speed === p.value} onClick={() => update({ speed: p.value })}>
+                      {p.label}
+                    </Pill>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
