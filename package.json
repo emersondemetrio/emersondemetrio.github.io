@@ -26,6 +26,7 @@
     "@ffmpeg/util": "*",
     "@imgly/background-removal": "^1.5.3",
     "date-fns": "^3.6.0",
+    "gifenc": "^1.0.3",
     "react": "^18.2.0",
     "react-day-picker": "^8.10.1",
     "react-dom": "^18.2.0",
