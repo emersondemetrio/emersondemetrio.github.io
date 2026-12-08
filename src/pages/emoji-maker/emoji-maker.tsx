@@ -125,6 +125,42 @@ const Pill = ({ active, onClick, children, style, title }: {
   </button>
 );
 
+const RAINBOW = "conic-gradient(#ff3b30, #ffcc00, #2eb67d, #1d9bd1, #8e44ad, #ff2d92, #ff3b30)";
+
+/**
+ * "Any color" swatch: a rainbow ring around the picked color, opening the
+ * browser's native color picker. Filled with the color once it's in use.
+ */
+const CustomColor = ({ label, value, active, onChange }: {
+  label: string;
+  value: string;
+  active: boolean;
+  onChange: (hex: string) => void;
+}) => (
+  <label
+    title={label}
+    className="relative w-11 h-11 rounded-full cursor-pointer p-[3px] shrink-0 focus-within:outline focus-within:outline-2 focus-within:outline-[var(--mx-accent)]"
+    style={{ background: RAINBOW, boxShadow: active ? "0 0 0 3px var(--mx-accent)" : "none" }}
+  >
+    <span className="sr-only">{label}</span>
+    <span
+      aria-hidden="true"
+      className="flex w-full h-full items-center justify-center rounded-full text-lg font-bold leading-none"
+      style={active
+        ? { background: value }
+        : { background: "var(--mx-bg)", color: "var(--mx-ink)" }}
+    >
+      {active ? "" : "+"}
+    </span>
+    <input
+      type="color"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+    />
+  </label>
+);
+
 /** Slack-sized copy of the preview canvas, as it shows in a message or reaction. */
 const SlackSample = ({ dark, source, tick }: {
   dark: boolean;
@@ -320,15 +356,12 @@ export const EmojiMaker = () => {
                   }}
                 />
               ))}
-              <label className="w-11 h-11 rounded-full cursor-pointer overflow-hidden border-[3px] border-[var(--mx-line)] relative" title="Custom color">
-                <span className="sr-only">Custom color</span>
-                <input
-                  type="color"
-                  value={options.color}
-                  onChange={(e) => update({ color: e.target.value })}
-                  className="absolute -inset-2 w-[200%] h-[200%] cursor-pointer"
-                />
-              </label>
+              <CustomColor
+                label="Custom text color"
+                value={options.color}
+                active={!COLORS.some((c) => c.value === options.color)}
+                onChange={(color) => update({ color })}
+              />
             </div>
             <label className="flex items-center gap-2 text-sm cursor-pointer select-none mt-1">
               <input
@@ -349,6 +382,12 @@ export const EmojiMaker = () => {
                   {b.label}
                 </Pill>
               ))}
+              <CustomColor
+                label="Custom background color"
+                value={options.background === "none" ? "#ffffff" : options.background}
+                active={!BACKGROUNDS.some((b) => b.value === options.background)}
+                onChange={(background) => update({ background })}
+              />
             </div>
           </div>
 
