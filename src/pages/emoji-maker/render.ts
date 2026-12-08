@@ -5,6 +5,7 @@ export const SIZE = 128; // Slack renders custom emoji from a 128x128 square
 export const SLACK_MAX_BYTES = 128 * 1024; // Slack rejects emoji files over 128 KB
 
 export type FontId = "bold" | "tall" | "script" | "mono" | "serif";
+export type CaseId = "as-typed" | "upper" | "lower" | "title" | "alternate";
 export type AnimationId = "none" | "shake" | "pulse" | "rainbow" | "scroll" | "flash";
 
 export type EmojiOptions = {
@@ -14,6 +15,45 @@ export type EmojiOptions = {
   background: string; // "none" = transparent
   animation: AnimationId;
   outline: boolean;
+  textCase: CaseId;
+  bold: boolean;
+  italic: boolean;
+  shadow: boolean;
+  stack: boolean; // one word per line
+};
+
+export const CASES: { id: CaseId; label: string; hint: string }[] = [
+  { id: "as-typed", label: "As typed", hint: "Keep the text as you typed it" },
+  { id: "upper", label: "CAPS", hint: "All caps" },
+  { id: "lower", label: "lower", hint: "All lowercase" },
+  { id: "title", label: "Title", hint: "Capitalize Each Word" },
+  { id: "alternate", label: "aLtErNaTe", hint: "Mocking SpongeBob case" },
+];
+
+const applyCase = (text: string, c: CaseId) => {
+  switch (c) {
+    case "upper":
+      return text.toUpperCase();
+    case "lower":
+      return text.toLowerCase();
+    case "title":
+      return text.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, sep, ch) => sep + ch.toUpperCase());
+    case "alternate": {
+      let i = 0;
+      return [...text].map((ch) => {
+        if (!/\p{L}/u.test(ch)) return ch;
+        return i++ % 2 ? ch.toUpperCase() : ch.toLowerCase();
+      }).join("");
+    }
+    default:
+      return text;
+  }
+};
+
+/** The text as it is drawn, after case and stacking. */
+export const transformText = (o: EmojiOptions) => {
+  const text = applyCase(o.text, o.textCase);
+  return o.stack ? text.trim().split(/\s+/).join("\n") : text;
 };
 
 export const FONTS: { id: FontId; label: string; family: string; weight: string }[] = [
@@ -69,6 +109,11 @@ export const DEFAULT_OPTIONS: EmojiOptions = {
   background: "none",
   animation: "none",
   outline: false,
+  textCase: "as-typed",
+  bold: false,
+  italic: false,
+  shadow: false,
+  stack: false,
 };
 
 export const getAnimation = (id: AnimationId) =>
@@ -76,9 +121,9 @@ export const getAnimation = (id: AnimationId) =>
 
 const getFont = (id: FontId) => FONTS.find((f) => f.id === id) ?? FONTS[0];
 
-const fontCss = (id: FontId, px: number) => {
+const fontCss = (id: FontId, px: number, italic = false) => {
   const f = getFont(id);
-  return `${f.weight} ${px}px "${f.family}"`;
+  return `${italic ? "italic " : ""}${f.weight} ${px}px "${f.family}"`;
 };
 
 export const loadFonts = async () => {
@@ -138,12 +183,13 @@ export const drawFrame = (
     ctx.fill();
   }
 
-  const text = o.text.trim() ? o.text : " ";
+  const shown = transformText(o);
+  const text = shown.trim() ? shown : " ";
   const scroll = o.animation === "scroll";
   const lines = scroll ? [text.replace(/\s*\n\s*/g, " ")] : text.split("\n");
 
   // Measure at 100px, then scale to fit the square.
-  ctx.font = fontCss(o.font, 100);
+  ctx.font = fontCss(o.font, 100, o.italic);
   const ref = ctx.measureText("ÁHgjy|");
   const lineH = ref.actualBoundingBoxAscent + ref.actualBoundingBoxDescent;
   const widths = lines.map((l) => ctx.measureText(l).width || 1);
@@ -157,9 +203,12 @@ export const drawFrame = (
     : Math.min((room * 100) / maxW, (room * 100) / blockH);
   if (o.animation === "pulse") px *= 0.86; // leave room to grow
   if (o.outline) px *= 0.94;
+  if (o.bold) px *= 0.95;
+  if (o.shadow) px *= 0.95;
+  if (o.italic && !scroll) px *= 0.94; // slanted glyphs lean past their measured width
 
   const k = px / 100;
-  ctx.font = fontCss(o.font, px);
+  ctx.font = fontCss(o.font, px, o.italic);
   ctx.textAlign = scroll ? "left" : "center";
   ctx.textBaseline = "alphabetic";
   ctx.lineJoin = "round";
@@ -192,7 +241,29 @@ export const drawFrame = (
       // from fully off the right edge to fully off the left edge
       x = SIZE / 2 - t * (SIZE + w);
     }
+    // Hard shadow (no blur) so it survives GIF's on/off transparency.
+    if (o.shadow) {
+      const off = Math.max(2, px * 0.06);
+      ctx.save();
+      ctx.fillStyle = ctx.strokeStyle = fill.startsWith("#") && contrastOf(fill) === "#111111" ? "#555555" : "#111111";
+      ctx.lineWidth = o.bold ? px * 0.07 : 0;
+      ctx.translate(off, off);
+      if (o.outline) {
+        ctx.lineWidth = Math.max(2, px * 0.12);
+        ctx.strokeText(line, x, y);
+      } else if (o.bold) ctx.strokeText(line, x, y);
+      ctx.fillText(line, x, y);
+      ctx.restore();
+    }
     if (o.outline) ctx.strokeText(line, x, y);
+    // Faux bold: works on every font, even single-weight ones.
+    if (o.bold) {
+      ctx.save();
+      ctx.strokeStyle = fill;
+      ctx.lineWidth = px * 0.07;
+      ctx.strokeText(line, x, y);
+      ctx.restore();
+    }
     ctx.fillText(line, x, y);
   });
 };
