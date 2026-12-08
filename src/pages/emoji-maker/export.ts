@@ -1,5 +1,5 @@
 import { applyPalette, GIFEncoder, quantize } from "gifenc";
-import { drawFrame, EmojiOptions, getAnimation, SIZE } from "./render";
+import { drawFrame, EmojiOptions, frameDelay, getAnimation, SIZE } from "./render";
 
 const newCanvas = () => {
   const canvas = document.createElement("canvas");
@@ -42,7 +42,7 @@ const toGif = (o: EmojiOptions, maxColors: number): Blob => {
       : 0;
     gif.writeFrame(index, SIZE, SIZE, {
       palette,
-      delay: anim.delay,
+      delay: frameDelay(o),
       transparent,
       transparentIndex,
       dispose: transparent ? 2 : 1, // clear between frames so they don't pile up

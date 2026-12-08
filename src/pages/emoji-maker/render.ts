@@ -20,6 +20,7 @@ export type EmojiOptions = {
   italic: boolean;
   shadow: boolean;
   stack: boolean; // one word per line
+  speed: number; // animation speed multiplier, 1 = normal
 };
 
 export const CASES: { id: CaseId; label: string; hint: string }[] = [
@@ -114,6 +115,25 @@ export const DEFAULT_OPTIONS: EmojiOptions = {
   italic: false,
   shadow: false,
   stack: false,
+  speed: 1,
+};
+
+export const SPEED = { min: 0.25, max: 3, step: 0.25 };
+export const SPEED_PRESETS = [
+  { label: "Slow", value: 0.5 },
+  { label: "Normal", value: 1 },
+  { label: "Fast", value: 2 },
+];
+
+// GIF delays are stored in 1/100 s, and browsers slow down anything under
+// 20 ms to 100 ms, so frames never go faster than 20 ms.
+const MIN_GIF_DELAY = 20;
+
+/** Milliseconds per frame for the chosen animation at the chosen speed. */
+export const frameDelay = (o: EmojiOptions) => {
+  const anim = getAnimation(o.animation);
+  const ms = anim.delay / (o.speed || 1);
+  return Math.max(MIN_GIF_DELAY, Math.round(ms / 10) * 10);
 };
 
 export const getAnimation = (id: AnimationId) =>
