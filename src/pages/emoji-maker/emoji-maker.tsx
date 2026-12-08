@@ -7,6 +7,8 @@ import {
   AnimationId,
   ANIMATIONS,
   BACKGROUNDS,
+  CASES,
+  CaseId,
   COLORS,
   DEFAULT_OPTIONS,
   drawFrame,
@@ -19,6 +21,7 @@ import {
   SIZE,
   SLACK_MAX_BYTES,
   toSlug,
+  transformText,
 } from "./render";
 import { exportEmoji } from "./export";
 
@@ -32,6 +35,7 @@ const useEmojiOptions = () => {
   const options: EmojiOptions = useMemo(() => {
     const font = params.get("f") as FontId;
     const animation = params.get("a") as AnimationId;
+    const textCase = params.get("x") as CaseId;
     const hex = (v: string | null) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
     return {
       text: params.get("t") ?? DEFAULT_OPTIONS.text,
@@ -44,6 +48,11 @@ const useEmojiOptions = () => {
         ? animation
         : DEFAULT_OPTIONS.animation,
       outline: params.get("o") === "1",
+      textCase: CASES.some((x) => x.id === textCase) ? textCase : DEFAULT_OPTIONS.textCase,
+      bold: params.get("bo") === "1",
+      italic: params.get("it") === "1",
+      shadow: params.get("sh") === "1",
+      stack: params.get("st") === "1",
     };
   }, [params]);
 
@@ -57,7 +66,12 @@ const useEmojiOptions = () => {
           c: next.color,
           b: next.background,
           a: next.animation,
+          ...(next.textCase !== "as-typed" ? { x: next.textCase } : {}),
           ...(next.outline ? { o: "1" } : {}),
+          ...(next.bold ? { bo: "1" } : {}),
+          ...(next.italic ? { it: "1" } : {}),
+          ...(next.shadow ? { sh: "1" } : {}),
+          ...(next.stack ? { st: "1" } : {}),
         },
         { replace: true },
       );
@@ -92,14 +106,16 @@ const Label = ({ children, htmlFor }: { children: React.ReactNode; htmlFor?: str
     ? <label htmlFor={htmlFor} className="text-sm font-semibold text-[var(--mx-muted)]">{children}</label>
     : <p className="text-sm font-semibold text-[var(--mx-muted)]">{children}</p>;
 
-const Pill = ({ active, onClick, children, style }: {
+const Pill = ({ active, onClick, children, style, title }: {
   active: boolean;
   onClick: () => void;
   children: React.ReactNode;
   style?: React.CSSProperties;
+  title?: string;
 }) => (
   <button
     type="button"
+    title={title}
     aria-pressed={active}
     onClick={onClick}
     style={style}
@@ -164,7 +180,7 @@ export const EmojiMaker = () => {
   const [lastSize, setLastSize] = useState<number | null>(null);
 
   const anim = getAnimation(options.animation);
-  const slug = toSlug(options.text);
+  const slug = toSlug(transformText(options));
 
   // Draw the preview, frame by frame, at the same timing as the exported GIF.
   useEffect(() => {
@@ -244,6 +260,31 @@ export const EmojiMaker = () => {
               onChange={(e) => update({ text: e.target.value })}
               className="text-xl font-semibold rounded-lg px-3 py-2 resize-y bg-transparent border border-[var(--mx-line)] focus:outline focus:outline-2 focus:outline-[var(--mx-accent)]"
             />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label>Text style</Label>
+            <div className="flex flex-wrap gap-2">
+              {CASES.map((c) => (
+                <Pill key={c.id} active={options.textCase === c.id} onClick={() => update({ textCase: c.id })} title={c.hint}>
+                  {c.label}
+                </Pill>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Pill active={options.bold} onClick={() => update({ bold: !options.bold })} style={{ fontWeight: 900 }}>
+                Bold
+              </Pill>
+              <Pill active={options.italic} onClick={() => update({ italic: !options.italic })} style={{ fontStyle: "italic" }}>
+                Italic
+              </Pill>
+              <Pill active={options.shadow} onClick={() => update({ shadow: !options.shadow })} style={{ textShadow: "2px 2px 0 var(--mx-line)" }}>
+                Shadow
+              </Pill>
+              <Pill active={options.stack} onClick={() => update({ stack: !options.stack })} title="One word per line">
+                Stack words
+              </Pill>
+            </div>
           </div>
 
           <div className="flex flex-col gap-2">
