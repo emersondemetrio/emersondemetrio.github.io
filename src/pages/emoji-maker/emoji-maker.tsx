@@ -2,6 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { Page } from "@/components/page/page";
+import { Modal } from "@/components/modal/modal";
 import { githubBaseUrl } from "@/constants";
 import {
   AnimationId,
@@ -19,6 +20,8 @@ import {
   frameDelay,
   getAnimation,
   ImageLayer,
+  Layout,
+  LAYOUTS,
   loadFonts,
   Mode,
   OFF_OPTIONS,
@@ -31,10 +34,11 @@ import {
   transformText,
 } from "./render";
 import { exportEmoji } from "./export";
+import { EmojiPicker } from "./emoji-picker";
 import { cropToContent, removeSolidBackground, WAND_DEFAULT_STRENGTH } from "@/utils/magic-wand";
 
 const PREVIEW_SCALE = 2;
-const MAX_TEXT = 40;
+const MAX_TEXT = 60; // emoji count as several characters
 
 // All settings live in the URL, so a link recreates the exact emoji (the
 // picture itself stays in the browser: it is never uploaded anywhere).
@@ -54,7 +58,7 @@ const useEmojiOptions = () => {
     const hex = (v: string | null) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
     const speed = Number(params.get("sp"));
     return {
-      mode: (params.get("m") === "image" ? "image" : "text") as Mode,
+      mode: (["image", "both"].includes(params.get("m") ?? "") ? params.get("m") : "text") as Mode,
       text: params.get("t") ?? DEFAULT_OPTIONS.text,
       font: FONTS.some((x) => x.id === font) ? font : DEFAULT_OPTIONS.font,
       color: hex(params.get("c")) ?? DEFAULT_OPTIONS.color,
@@ -71,6 +75,9 @@ const useEmojiOptions = () => {
       shadow: flag("sh", off.shadow),
       stack: flag("st", off.stack),
       speed: speed >= SPEED.min && speed <= SPEED.max ? speed : off.speed,
+      layout: LAYOUTS.some((x) => x.id === params.get("l")) ? (params.get("l") as Layout) : off.layout,
+      // Links from before this setting existed used the text color here.
+      outlineColor: hex(params.get("oc")) ?? hex(params.get("c")) ?? DEFAULT_OPTIONS.outlineColor,
     };
   }, [params]);
 
@@ -81,7 +88,7 @@ const useEmojiOptions = () => {
       // Every setting is written, so links stay exact even if defaults change.
       setParams(
         {
-          ...(next.mode === "image" ? { m: "image" } : {}),
+          ...(next.mode !== "text" ? { m: next.mode } : {}),
           t: next.text,
           f: next.font,
           c: next.color,
@@ -94,6 +101,8 @@ const useEmojiOptions = () => {
           sh: bit(next.shadow),
           st: bit(next.stack),
           sp: String(next.speed),
+          ...(next.mode === "both" ? { l: next.layout } : {}),
+          ...(next.mode !== "text" ? { oc: next.outlineColor } : {}),
         },
         { replace: true },
       );
@@ -209,48 +218,83 @@ const CustomColor = ({ label, value, active, onChange }: {
   </label>
 );
 
-/** Slack-sized copy of the preview canvas, as it shows in a message or reaction. */
-const SlackSample = ({ dark, source, tick }: {
+/** A tiny canvas that copies the big preview at a Slack size, every frame. */
+const Mini = ({ source, tick, size }: {
+  source: React.RefObject<HTMLCanvasElement>;
+  tick: number;
+  size: number;
+}) => {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const src = source.current;
+    const c = ref.current;
+    const ctx = c?.getContext("2d");
+    if (!c || !ctx || !src) return;
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(src, 0, 0, c.width, c.height);
+  }, [tick, source]);
+  return (
+    <canvas
+      ref={ref}
+      width={size * 2}
+      height={size * 2}
+      style={{ width: size, height: size }}
+      className="inline-block align-middle"
+      aria-hidden="true"
+    />
+  );
+};
+
+/** A mock Slack conversation showing the emoji at every size Slack uses. */
+const SlackPreview = ({ dark, source, tick, slug }: {
   dark: boolean;
   source: React.RefObject<HTMLCanvasElement>;
   tick: number;
+  slug: string;
 }) => {
-  const inline = useRef<HTMLCanvasElement>(null);
-  const reaction = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
-    const src = source.current;
-    [inline.current, reaction.current].forEach((c) => {
-      const ctx = c?.getContext("2d");
-      if (!c || !ctx || !src) return;
-      ctx.clearRect(0, 0, c.width, c.height);
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(src, 0, 0, c.width, c.height);
-    });
-  }, [tick, source]);
-
-  const bg = dark ? "#1a1d21" : "#ffffff";
-  const ink = dark ? "#d1d2d3" : "#1d1c1d";
+  const c = dark
+    ? { bg: "#1a1d21", ink: "#d1d2d3", muted: "#ababad", pill: "#1d2b35", pillInk: "#e8e8e8", avatar: "#4a154b" }
+    : { bg: "#ffffff", ink: "#1d1c1d", muted: "#616061", pill: "#e8f5fa", pillInk: "#1264a3", avatar: "#611f69" };
+  const Message = ({ name, time, children }: { name: string; time: string; children: React.ReactNode }) => (
+    <div className="flex gap-3">
+      <div className="h-9 w-9 shrink-0 rounded-md" style={{ background: c.avatar }} aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="text-[15px]">
+          <span className="font-bold">{name}</span>{" "}
+          <span className="text-xs" style={{ color: c.muted }}>{time}</span>
+        </p>
+        {children}
+      </div>
+    </div>
+  );
   return (
-    <div className="rounded-xl p-4 flex flex-col gap-3 text-left" style={{ background: bg, color: ink }}>
-      <p className="text-xs font-semibold" style={{ color: dark ? "#ababad" : "#616061" }}>
-        Slack {dark ? "dark" : "light"}
-      </p>
-      <p className="flex items-center gap-1 text-[15px]">
-        ship it
-        <canvas ref={inline} width={44} height={44} className="w-[22px] h-[22px]" />
-      </p>
-      <span
-        className="self-start inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs"
-        style={{
-          border: "1px solid #1d9bd1",
-          background: dark ? "#1d2b35" : "#e8f5fa",
-          color: dark ? "#e8e8e8" : "#1264a3",
-        }}
-      >
-        <canvas ref={reaction} width={32} height={32} className="w-4 h-4" />
-        3
-      </span>
+    <div className="flex flex-col gap-4 rounded-xl p-4 text-left" style={{ background: c.bg, color: c.ink }}>
+      <Message name="You" time="10:42 AM">
+        <p className="text-[15px]">
+          deploy is out, ship it <Mini source={source} tick={tick} size={22} />
+        </p>
+      </Message>
+      <Message name="Teammate" time="10:43 AM">
+        <p className="text-xs" style={{ color: c.muted }}>Messages with only emoji show them bigger:</p>
+        <Mini source={source} tick={tick} size={32} />{" "}
+        <Mini source={source} tick={tick} size={32} />
+        <div className="mt-1 flex flex-wrap gap-1">
+          <span
+            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs"
+            style={{ border: "1px solid #1d9bd1", background: c.pill, color: c.pillInk }}
+            title={`:${slug}:`}
+          >
+            <Mini source={source} tick={tick} size={16} /> 3
+          </span>
+          <span
+            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs"
+            style={{ border: `1px solid ${dark ? "#35373b" : "#e0e0e0"}` }}
+          >
+            👍 1
+          </span>
+        </div>
+      </Message>
     </div>
   );
 };
@@ -289,6 +333,10 @@ export const EmojiMaker = () => {
   const fontsReady = useFonts();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [tick, setTick] = useState(0);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [slackOpen, setSlackOpen] = useState(false);
+  const [slackDark, setSlackDark] = useState(true);
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
   const [lastSize, setLastSize] = useState<number | null>(null);
   const [picture, setPicture] = useState<Picture | null>(null);
@@ -309,14 +357,36 @@ export const EmojiMaker = () => {
   }, [picture, wand.on, wandStrength]);
   const drag = useRef<{ x: number; y: number } | null>(null);
 
-  const isImage = options.mode === "image";
+  const hasImage = options.mode !== "text";
+  const hasText = options.mode !== "image";
   const image: ImageLayer | null = useMemo(
-    () => (isImage && cutout ? { ...cutout, ...crop } : null),
-    [isImage, cutout, crop],
+    () => (hasImage && cutout ? { ...cutout, ...crop } : null),
+    [hasImage, cutout, crop],
   );
   const anim = getAnimation(options.animation);
   const delay = frameDelay(options);
-  const slug = isImage ? slugFromFileName(picture?.name ?? "emoji") : toSlug(transformText(options));
+  const textSlug = toSlug(transformText(options));
+  const slug = options.mode === "image" || (options.mode === "both" && textSlug === "emoji")
+    ? slugFromFileName(picture?.name ?? "emoji")
+    : textSlug;
+
+  // Emoji picker: insert at the cursor, then put the cursor after it.
+  const insertEmoji = (emoji: string) => {
+    const el = textRef.current;
+    const start = el?.selectionStart ?? options.text.length;
+    const end = el?.selectionEnd ?? options.text.length;
+    const next = options.text.slice(0, start) + emoji + options.text.slice(end);
+    if (next.length > MAX_TEXT) {
+      toast.warn("That's as much as fits in an emoji");
+      return;
+    }
+    update({ text: next });
+    setPickerOpen(false);
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(start + emoji.length, start + emoji.length);
+    });
+  };
 
   const loadFile = useCallback(async (file: File | undefined) => {
     if (!file) return;
@@ -329,11 +399,11 @@ export const EmojiMaker = () => {
       setPicture(next);
       setWand({ on: false, strength: WAND_DEFAULT_STRENGTH });
       setCrop(DEFAULT_CROP);
-      update({ mode: "image" });
+      if (options.mode === "text") update({ mode: "image" });
     } catch {
       toast.error("Couldn't read that image. Try PNG, JPG, WebP or GIF.");
     }
-  }, [update]);
+  }, [update, options.mode]);
 
   // Paste an image from anywhere on the page.
   useEffect(() => {
@@ -398,7 +468,7 @@ export const EmojiMaker = () => {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       if (blob.size > SLACK_MAX_BYTES) {
         toast.warn(
-          isImage
+          hasImage
             ? "Over Slack's 128 KB limit. Try a simpler animation, or a picture with fewer details."
             : "Over Slack's 128 KB limit. Try shorter text or a simpler animation.",
         );
@@ -456,12 +526,31 @@ export const EmojiMaker = () => {
           <div className="flex flex-col gap-2">
             <Label>Make it from</Label>
             <div className="flex flex-wrap gap-2">
-              <Pill active={!isImage} onClick={() => update({ mode: "text" })}>Text</Pill>
-              <Pill active={isImage} onClick={() => update({ mode: "image" })}>Image</Pill>
+              <Pill active={options.mode === "text"} onClick={() => update({ mode: "text" })}>Text</Pill>
+              <Pill active={options.mode === "image"} onClick={() => update({ mode: "image" })}>Image</Pill>
+              <Pill active={options.mode === "both"} onClick={() => update({ mode: "both" })} title="A picture with a caption">
+                Both
+              </Pill>
             </div>
           </div>
 
-          {isImage && (
+          {options.mode === "both" && (
+            <div className="flex flex-col gap-2">
+              <Label>Layout</Label>
+              <div className="flex flex-wrap gap-2">
+                {LAYOUTS.map((l) => (
+                  <Pill key={l.id} active={options.layout === l.id} onClick={() => update({ layout: l.id })} title={l.hint}>
+                    {l.label}
+                  </Pill>
+                ))}
+              </div>
+              {options.layout === "over" && !options.outline && (
+                <p className="text-sm text-[var(--mx-muted)]">Tip: turn on Outline so the text stays readable over the picture.</p>
+              )}
+            </div>
+          )}
+
+          {hasImage && (
             <>
               <div className="flex flex-col gap-2">
                 <Label>Image</Label>
@@ -594,25 +683,27 @@ export const EmojiMaker = () => {
                 </div>
               )}
 
-              <div className="flex flex-col gap-2">
-                <Label>Effects</Label>
-                <div className="flex flex-wrap gap-2">
-                  <Pill active={options.outline} onClick={() => update({ outline: !options.outline })} title="Sticker-style border around the picture">
-                    Outline
-                  </Pill>
-                  <Pill active={options.shadow} onClick={() => update({ shadow: !options.shadow })} style={{ textShadow: "2px 2px 0 var(--mx-line)" }}>
-                    Shadow
-                  </Pill>
+              {options.mode === "image" && (
+                <div className="flex flex-col gap-2">
+                  <Label>Effects</Label>
+                  <div className="flex flex-wrap gap-2">
+                    <Pill active={options.outline} onClick={() => update({ outline: !options.outline })} title="Sticker-style border around the picture">
+                      Outline
+                    </Pill>
+                    <Pill active={options.shadow} onClick={() => update({ shadow: !options.shadow })} style={{ textShadow: "2px 2px 0 var(--mx-line)" }}>
+                      Shadow
+                    </Pill>
+                  </div>
+                  <p className="text-sm text-[var(--mx-muted)]">Outline follows the shape of transparent PNGs, like a sticker.</p>
                 </div>
-                <p className="text-sm text-[var(--mx-muted)]">Outline follows the shape of transparent PNGs, like a sticker.</p>
-              </div>
+              )}
 
               {options.outline && (
                 <div className="flex flex-col gap-2">
-                  <Label>Outline color</Label>
+                  <Label>{options.mode === "both" ? "Picture outline color" : "Outline color"}</Label>
                   <ColorSwatches
-                    value={options.color}
-                    onChange={(color) => update({ color })}
+                    value={options.outlineColor}
+                    onChange={(outlineColor) => update({ outlineColor })}
                     customLabel="Custom outline color"
                   />
                 </div>
@@ -620,11 +711,22 @@ export const EmojiMaker = () => {
             </>
           )}
 
-          {!isImage && (
+          {hasText && (
             <>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="emoji-text">Text (Enter for a new line)</Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="emoji-text">Text (Enter for a new line)</Label>
+                  <button
+                    type="button"
+                    className="btn btn-outline min-h-[44px] gap-2"
+                    onClick={() => setPickerOpen(true)}
+                    aria-haspopup="dialog"
+                  >
+                    <span aria-hidden="true" className="text-lg">😀</span> Add emoji
+                  </button>
+                </div>
                 <textarea
+                  ref={textRef}
                   id="emoji-text"
                   rows={2}
                   maxLength={MAX_TEXT}
@@ -771,14 +873,14 @@ export const EmojiMaker = () => {
                 width={SIZE * PREVIEW_SCALE}
                 height={SIZE * PREVIEW_SCALE}
                 className={`w-64 h-64 ${image ? "cursor-grab active:cursor-grabbing touch-none" : ""}`}
-                aria-label={isImage ? `Emoji preview: ${picture?.name ?? "no image yet"}` : `Emoji preview: ${options.text}`}
+                aria-label={`Emoji preview: ${[hasImage ? picture?.name ?? "no image yet" : "", hasText ? options.text : ""].filter(Boolean).join(", ")}`}
                 role="img"
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
                 onPointerCancel={onPointerUp}
               />
-              {isImage && !picture && (
+              {hasImage && !picture && (
                 <label className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-[#efeae0] cursor-pointer">
                   <span className="text-lg font-semibold">Drop an image</span>
                   <span className="text-sm opacity-80">or click to choose, or paste it</span>
@@ -801,7 +903,7 @@ export const EmojiMaker = () => {
               {lastSize !== null && lastSize > SLACK_MAX_BYTES && " (over 128 KB)"}
             </p>
             <div className="flex max-w-full flex-wrap justify-center gap-3">
-              <button type="button" className="btn btn-primary min-h-[44px] px-6" onClick={download} disabled={busy || (isImage && !picture)}>
+              <button type="button" className="btn btn-primary min-h-[44px] px-6" onClick={download} disabled={busy || (options.mode === "image" && !picture)}>
                 {busy ? "Encoding..." : anim.frames > 1 ? "Download GIF" : "Download PNG"}
               </button>
               <button
@@ -818,16 +920,35 @@ export const EmojiMaker = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <SlackSample dark={false} source={canvasRef} tick={tick} />
-            <SlackSample dark source={canvasRef} tick={tick} />
-          </div>
+          <button type="button" className="btn btn-outline min-h-[44px] w-full" onClick={() => setSlackOpen(true)} aria-haspopup="dialog">
+            Preview in Slack
+          </button>
 
           <p className="text-sm text-[var(--mx-muted)]">
             Then in Slack: <a className="underline text-[var(--mx-accent)]" href="https://slack.com/customize/emoji" target="_blank" rel="noreferrer">Customize workspace › Add emoji</a>, upload the file and paste <code className="break-all">{slug}</code> as the name. Everything runs in your browser; nothing is uploaded anywhere.
           </p>
         </section>
       </div>
+
+      <EmojiPicker open={pickerOpen} onClose={() => setPickerOpen(false)} onPick={insertEmoji} />
+
+      <Modal title="Preview in Slack" visible={slackOpen} onClose={() => setSlackOpen(false)}>
+        <div className="mt-3 flex flex-col gap-3 text-left">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex gap-2" role="group" aria-label="Slack theme">
+              <Pill active={!slackDark} onClick={() => setSlackDark(false)}>Light</Pill>
+              <Pill active={slackDark} onClick={() => setSlackDark(true)}>Dark</Pill>
+            </div>
+            <button type="button" className="btn btn-primary min-h-[44px]" onClick={download} disabled={busy}>
+              {busy ? "Encoding..." : anim.frames > 1 ? "Download GIF" : "Download PNG"}
+            </button>
+          </div>
+          {slackOpen && <SlackPreview dark={slackDark} source={canvasRef} tick={tick} slug={slug} />}
+          <p className="text-sm text-[var(--mx-muted)]">
+            Real sizes: 22 px in a message, 32 px when a message is only emoji, 16 px as a reaction.
+          </p>
+        </div>
+      </Modal>
     </Page>
   );
 };
