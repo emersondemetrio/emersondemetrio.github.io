@@ -199,7 +199,7 @@ export const githubBaseUrl =
 export const experiments: Lab[] = [
   {
     title: "Remove Background",
-    description: "Remove background from images 🖼️",
+    description: "Remove plain backgrounds from images 🖼️",
     link: "#/labs/background",
     repo: `${githubBaseUrl}/pages/remove-background/remove-background.tsx`,
   },

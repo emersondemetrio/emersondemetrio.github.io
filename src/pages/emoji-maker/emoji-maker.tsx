@@ -31,7 +31,7 @@ import {
   transformText,
 } from "./render";
 import { exportEmoji } from "./export";
-import { removeSolidBackground, WAND_DEFAULT_STRENGTH } from "./wand";
+import { removeSolidBackground, WAND_DEFAULT_STRENGTH } from "@/utils/magic-wand";
 
 const PREVIEW_SCALE = 2;
 const MAX_TEXT = 40;

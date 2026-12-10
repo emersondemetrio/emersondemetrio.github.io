@@ -35,7 +35,7 @@ CSS must be compiled separately from Vite. When adding new Tailwind classes, run
 | `/blog` | Blog — paginated tweets from `src/store/t.json` |
 | `/dev` | DevDaily |
 | `/pasteable`, `/paste` | Pasteable |
-| `/labs/background` | RemoveBackground (uses `@imgly/background-removal`) |
+| `/labs/background` | RemoveBackground (magic wand, `src/utils/magic-wand.ts`, shared with EmojiMaker) |
 | `/labs/game` | CanvasGame |
 | `/labs/timezones`, `/labs/weather` | WeatherApp |
 | `/labs/code-pen` | CodePen |
