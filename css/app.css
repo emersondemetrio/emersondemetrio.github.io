@@ -979,8 +979,8 @@ video {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.grid-cols-\[minmax\(0\2c 1fr\)_auto\] {
-  grid-template-columns: minmax(0,1fr) auto;
+.grid-cols-\[minmax\(0\2c auto\)_auto\] {
+  grid-template-columns: minmax(0,auto) auto;
 }
 
 .grid-rows-\[auto_1fr_auto\] {
@@ -1359,10 +1359,6 @@ video {
 
 .text-center {
   text-align: center;
-}
-
-.text-right {
-  text-align: right;
 }
 
 .font-\[\'Archivo\'\] {
