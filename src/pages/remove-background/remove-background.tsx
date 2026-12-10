@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { Page } from "@/components/page/page";
+import { Modal } from "@/components/modal/modal";
 import { githubBaseUrl } from "@/constants";
 import { randomUUID } from "@/utils/utils";
 import { removeSolidBackground, WAND_DEFAULT_STRENGTH } from "@/utils/magic-wand";
@@ -117,11 +118,12 @@ const FilePicker = ({ onFiles, big }: { onFiles: (files: File[]) => void; big: b
   );
 };
 
-const ImageCard = ({ item, backdrop, onStrength, onRemove, register }: {
+const ImageCard = ({ item, backdrop, onStrength, onRemove, onOpen, register }: {
   item: Item;
   backdrop: Backdrop;
   onStrength: (value: number) => void;
   onRemove: () => void;
+  onOpen: () => void;
   register: (id: string, canvas: HTMLCanvasElement | null) => void;
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -167,13 +169,19 @@ const ImageCard = ({ item, backdrop, onStrength, onRemove, register }: {
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--mx-line)] text-left">
       <div className="relative flex aspect-square items-center justify-center p-3" style={backdropStyle(backdrop)}>
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Open ${item.name} larger, to compare and zoom`}
+          className="absolute inset-0 cursor-zoom-in focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[var(--mx-accent)]"
+        />
         <canvas
           ref={canvasRef}
           width={item.width}
           height={item.height}
           role="img"
           aria-label={comparing ? `${item.name}, original` : `${item.name}, background removed`}
-          className="max-h-full max-w-full object-contain"
+          className="pointer-events-none max-h-full max-w-full object-contain"
         />
         {comparing && (
           <span className="absolute left-3 top-3 rounded-full bg-black/70 px-2 py-0.5 text-xs font-semibold text-white">
@@ -230,20 +238,166 @@ const ImageCard = ({ item, backdrop, onStrength, onRemove, register }: {
             Compare
           </button>
         </div>
-        <p className="-mt-1 text-xs text-[var(--mx-muted)]">Hold Compare to see the original.</p>
+        <p className="-mt-1 text-xs text-[var(--mx-muted)]">Hold Compare to see the original, or click the image to look closer.</p>
       </div>
     </article>
+  );
+};
+
+const ZOOMS = [1, 2, 4];
+
+/** Big before/after view: drag the divider, zoom in to check the edges. */
+const CompareModal = ({ item, cutout, backdrop, onBackdrop, onStrength, onClose }: {
+  item: Item | null;
+  cutout: HTMLCanvasElement | null;
+  backdrop: Backdrop;
+  onBackdrop: (b: Backdrop) => void;
+  onStrength: (value: number) => void;
+  onClose: () => void;
+}) => {
+  const beforeRef = useRef<HTMLCanvasElement>(null);
+  const afterRef = useRef<HTMLCanvasElement>(null);
+  const [split, setSplit] = useState(50); // % of the width showing the original
+  const [zoom, setZoom] = useState(1);
+
+  useEffect(() => {
+    setSplit(50);
+    setZoom(1);
+  }, [item?.id]);
+
+  useEffect(() => {
+    if (!item) return;
+    const draw = (c: HTMLCanvasElement | null, src: CanvasImageSource | null) => {
+      const ctx = c?.getContext("2d");
+      if (!c || !ctx || !src) return;
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.drawImage(src, 0, 0);
+    };
+    draw(beforeRef.current, item.source);
+    draw(afterRef.current, cutout);
+  }, [item, cutout]);
+
+  const download = async () => {
+    if (!item || !cutout) return;
+    downloadBlob(await toPngBlob(cutout), `${item.name}-no-bg.png`);
+  };
+
+  return (
+    <Modal title={item ? item.name : ""} visible={!!item} onClose={onClose} wide>
+      {item && (
+        <div className="mt-3 flex flex-col gap-3 text-left">
+          <div className="max-h-[60vh] overflow-auto rounded-xl" style={backdropStyle(backdrop)}>
+            <div
+              className="relative mx-auto"
+              style={{
+                // 1× fits the whole picture in the box; 2× and 4× scroll.
+                width: `min(${zoom * 100}%, calc(60vh * ${item.width / item.height} * ${zoom}))`,
+                aspectRatio: `${item.width} / ${item.height}`,
+              }}
+            >
+              <canvas ref={afterRef} width={item.width} height={item.height} className="absolute inset-0 h-full w-full" aria-hidden="true" />
+              <canvas
+                ref={beforeRef}
+                width={item.width}
+                height={item.height}
+                className="absolute inset-0 h-full w-full"
+                style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
+                aria-hidden="true"
+              />
+              <div
+                className="pointer-events-none absolute inset-y-0 w-0.5 bg-[var(--mx-accent)]"
+                style={{ left: `${split}%` }}
+                aria-hidden="true"
+              />
+              <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-xs font-semibold text-white">Original</span>
+              <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-xs font-semibold text-white">Result</span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label htmlFor="compare-split" className="text-sm font-semibold text-[var(--mx-muted)]">
+              Original ← drag → Result
+            </label>
+            <input
+              id="compare-split"
+              type="range"
+              min={0}
+              max={100}
+              value={split}
+              onChange={(e) => setSplit(Number(e.target.value))}
+              className="h-11 w-full cursor-pointer accent-[var(--mx-accent)]"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between">
+              <label htmlFor="compare-strength" className="text-sm font-semibold text-[var(--mx-muted)]">Strength</label>
+              <span className="font-mono text-sm tabular-nums">{item.strength}</span>
+            </div>
+            <input
+              id="compare-strength"
+              type="range"
+              min={0}
+              max={100}
+              value={item.strength}
+              onChange={(e) => onStrength(Number(e.target.value))}
+              className="h-11 w-full cursor-pointer accent-[var(--mx-accent)]"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex gap-1" role="group" aria-label="Zoom">
+                {ZOOMS.map((z) => (
+                  <button
+                    key={z}
+                    type="button"
+                    aria-pressed={zoom === z}
+                    onClick={() => setZoom(z)}
+                    className={`btn btn-outline min-h-[44px] ${zoom === z ? "btn-accent" : ""}`}
+                  >
+                    {z}×
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-1" role="group" aria-label="Preview background">
+                {BACKDROPS.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    aria-pressed={backdrop === b.id}
+                    onClick={() => onBackdrop(b.id)}
+                    className={`btn btn-outline min-h-[44px] ${backdrop === b.id ? "btn-accent" : ""}`}
+                  >
+                    {b.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button type="button" className="btn btn-primary min-h-[44px]" onClick={download} disabled={!cutout}>
+              Download PNG
+            </button>
+          </div>
+        </div>
+      )}
+    </Modal>
   );
 };
 
 export const RemoveBackground = () => {
   const [items, setItems] = useState<Item[]>([]);
   const [backdrop, setBackdrop] = useState<Backdrop>("checker");
-  const cutouts = useRef(new Map<string, HTMLCanvasElement>());
+  const [cutouts, setCutouts] = useState<Record<string, HTMLCanvasElement>>({});
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const register = useCallback((id: string, canvas: HTMLCanvasElement | null) => {
-    if (canvas) cutouts.current.set(id, canvas);
-    else cutouts.current.delete(id);
+    setCutouts((prev) => {
+      if (canvas) return prev[id] === canvas ? prev : { ...prev, [id]: canvas };
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
   }, []);
 
   const addFiles = useCallback(async (files: File[]) => {
@@ -272,7 +426,7 @@ export const RemoveBackground = () => {
 
   const downloadAll = async () => {
     for (const item of items) {
-      const canvas = cutouts.current.get(item.id);
+      const canvas = cutouts[item.id];
       if (!canvas) continue;
       downloadBlob(await toPngBlob(canvas), `${item.name}-no-bg.png`);
       await new Promise((r) => setTimeout(r, 250)); // browsers block rapid-fire downloads
@@ -333,12 +487,22 @@ export const RemoveBackground = () => {
                   register={register}
                   onStrength={(v) => setStrength(item.id, v)}
                   onRemove={() => setItems((prev) => prev.filter((it) => it.id !== item.id))}
+                  onOpen={() => setOpenId(item.id)}
                 />
               ))}
             </div>
           </>
         )}
       </div>
+
+      <CompareModal
+        item={items.find((it) => it.id === openId) ?? null}
+        cutout={openId ? cutouts[openId] ?? null : null}
+        backdrop={backdrop}
+        onBackdrop={setBackdrop}
+        onStrength={(v) => openId && setStrength(openId, v)}
+        onClose={() => setOpenId(null)}
+      />
     </Page>
   );
 };
