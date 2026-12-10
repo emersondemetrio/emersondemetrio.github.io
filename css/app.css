@@ -624,8 +624,17 @@ video {
   inset: 0px;
 }
 
+.inset-y-0 {
+  top: 0px;
+  bottom: 0px;
+}
+
 .-top-8 {
   top: -2rem;
+}
+
+.left-2 {
+  left: 0.5rem;
 }
 
 .left-3 {
@@ -747,12 +756,16 @@ video {
   margin-top: 0.5rem;
 }
 
+.mt-3 {
+  margin-top: 0.75rem;
+}
+
 .block {
   display: block;
 }
 
-.inline {
-  display: inline;
+.inline-block {
+  display: inline-block;
 }
 
 .flex {
@@ -819,12 +832,12 @@ video {
   height: 2rem;
 }
 
-.h-\[135px\] {
-  height: 135px;
+.h-9 {
+  height: 2.25rem;
 }
 
-.h-\[22px\] {
-  height: 22px;
+.h-\[135px\] {
+  height: 135px;
 }
 
 .h-full {
@@ -835,12 +848,24 @@ video {
   height: 1px;
 }
 
+.max-h-\[50vh\] {
+  max-height: 50vh;
+}
+
+.max-h-\[60vh\] {
+  max-height: 60vh;
+}
+
 .max-h-\[70vh\] {
   max-height: 70vh;
 }
 
 .max-h-full {
   max-height: 100%;
+}
+
+.min-h-11 {
+  min-height: 2.75rem;
 }
 
 .min-h-\[100dvh\] {
@@ -853,6 +878,14 @@ video {
 
 .min-h-screen {
   min-height: 100vh;
+}
+
+.w-0 {
+  width: 0px;
+}
+
+.w-0\.5 {
+  width: 0.125rem;
 }
 
 .w-1\/3 {
@@ -879,16 +912,16 @@ video {
   width: 2rem;
 }
 
+.w-9 {
+  width: 2.25rem;
+}
+
 .w-96 {
   width: 24rem;
 }
 
 .w-\[100px\] {
   width: 100px;
-}
-
-.w-\[22px\] {
-  width: 22px;
 }
 
 .w-\[60px\] {
@@ -901,6 +934,10 @@ video {
 
 .min-w-0 {
   min-width: 0px;
+}
+
+.min-w-11 {
+  min-width: 2.75rem;
 }
 
 .max-w-2xl {
@@ -977,6 +1014,10 @@ video {
   cursor: pointer;
 }
 
+.cursor-zoom-in {
+  cursor: zoom-in;
+}
+
 .touch-none {
   touch-action: none;
 }
@@ -997,6 +1038,10 @@ video {
 
 .grid-cols-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.grid-cols-8 {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
 }
 
 .grid-cols-\[minmax\(0\2c 1fr\)_auto\] {
@@ -1133,8 +1178,8 @@ video {
   margin-bottom: calc(2rem * var(--tw-space-y-reverse));
 }
 
-.self-start {
-  align-self: flex-start;
+.overflow-auto {
+  overflow: auto;
 }
 
 .overflow-hidden {
@@ -1143,6 +1188,10 @@ video {
 
 .overflow-x-auto {
   overflow-x: auto;
+}
+
+.overflow-y-auto {
+  overflow-y: auto;
 }
 
 .truncate {
@@ -1173,6 +1222,10 @@ video {
 
 .rounded-lg {
   border-radius: 0.5rem;
+}
+
+.rounded-md {
+  border-radius: 0.375rem;
 }
 
 .rounded-xl {
@@ -1230,6 +1283,10 @@ video {
 .bg-\[\#202427\] {
   --tw-bg-opacity: 1;
   background-color: rgb(32 36 39 / var(--tw-bg-opacity));
+}
+
+.bg-\[var\(--mx-accent\)\] {
+  background-color: var(--mx-accent);
 }
 
 .bg-\[var\(--mx-hover\)\] {
@@ -1403,6 +1460,10 @@ video {
   padding-bottom: 2rem;
 }
 
+.pb-1 {
+  padding-bottom: 0.25rem;
+}
+
 .pt-2 {
   padding-top: 0.5rem;
 }
@@ -1413,6 +1474,10 @@ video {
 
 .text-center {
   text-align: center;
+}
+
+.align-middle {
+  vertical-align: middle;
 }
 
 .font-\[\'Archivo\'\] {
@@ -1430,6 +1495,11 @@ video {
 
 .text-\[15px\] {
   font-size: 15px;
+}
+
+.text-base {
+  font-size: 1rem;
+  line-height: 1.5rem;
 }
 
 .text-lg {
@@ -1608,12 +1678,25 @@ video {
   box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
 }
 
+.outline-none {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
 .outline {
   outline-style: solid;
 }
 
+.outline-2 {
+  outline-width: 2px;
+}
+
 .outline-offset-2 {
   outline-offset: 2px;
+}
+
+.outline-\[var\(--mx-accent\)\] {
+  outline-color: var(--mx-accent);
 }
 
 .outline-blue-200 {
@@ -1927,6 +2010,14 @@ body {
   display: none;
   position: fixed;
   inset: 0;
+  /* <dialog> defaults to fit-content + margin: auto; cover the whole screen */
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
   z-index: 1000;
   align-items: center;
   justify-content: center;
@@ -1937,8 +2028,19 @@ body {
   display: flex;
 }
 
+/* Full-screen click target behind the box: clicking outside closes the modal. */
+
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+
 .modal-box {
   position: relative;
+  z-index: 1;
   background: var(--mx-bg);
   color: var(--mx-ink);
   border-radius: 1rem;
@@ -2308,6 +2410,10 @@ body {
   outline-width: 2px;
 }
 
+.focus-visible\:-outline-offset-4:focus-visible {
+  outline-offset: -4px;
+}
+
 .focus-visible\:outline-\[var\(--mx-accent\)\]:focus-visible {
   outline-color: var(--mx-accent);
 }
@@ -2317,6 +2423,10 @@ body {
 }
 
 @media (min-width: 640px) {
+  .sm\:max-w-2xl {
+    max-width: 42rem;
+  }
+
   .sm\:max-w-lg {
     max-width: 32rem;
   }
@@ -2352,6 +2462,10 @@ body {
     max-width: 42rem;
   }
 
+  .md\:max-w-4xl {
+    max-width: 56rem;
+  }
+
   .md\:grid-cols-3 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -2376,6 +2490,10 @@ body {
 @media (min-width: 1024px) {
   .lg\:max-w-4xl {
     max-width: 56rem;
+  }
+
+  .lg\:max-w-5xl {
+    max-width: 64rem;
   }
 
   .lg\:grid-cols-2 {
