@@ -8,7 +8,8 @@ export type FontId = "bold" | "tall" | "script" | "mono" | "serif";
 export type CaseId = "as-typed" | "upper" | "lower" | "title" | "alternate";
 export type AnimationId = "none" | "shake" | "pulse" | "rainbow" | "scroll" | "flash";
 
-export type Mode = "text" | "image";
+export type Mode = "text" | "image" | "both";
+export type Layout = "below" | "above" | "over" | "side";
 
 export type EmojiOptions = {
   mode: Mode;
@@ -24,6 +25,32 @@ export type EmojiOptions = {
   shadow: boolean;
   stack: boolean; // one word per line
   speed: number; // animation speed multiplier, 1 = normal
+  layout: Layout; // where the text goes in "both" mode
+  outlineColor: string; // the picture's sticker outline
+};
+
+export const LAYOUTS: { id: Layout; label: string; hint: string }[] = [
+  { id: "below", label: "Caption below", hint: "Picture on top, text under it" },
+  { id: "above", label: "Caption above", hint: "Text on top, picture under it" },
+  { id: "over", label: "On top", hint: "Text across the middle of the picture" },
+  { id: "side", label: "Side by side", hint: "Picture left, text right (one short word)" },
+];
+
+type Region = { x: number; y: number; w: number; h: number };
+const FULL: Region = { x: 0, y: 0, w: 128, h: 128 };
+
+/** Where the picture and the text go in "both" mode, in emoji pixels. */
+const layoutRegions = (layout: Layout): { image: Region; text: Region } => {
+  switch (layout) {
+    case "above":
+      return { text: { x: 0, y: 0, w: 128, h: 42 }, image: { x: 0, y: 42, w: 128, h: 86 } };
+    case "over":
+      return { image: FULL, text: { x: 0, y: 34, w: 128, h: 60 } };
+    case "side":
+      return { image: { x: 0, y: 0, w: 64, h: 128 }, text: { x: 64, y: 0, w: 64, h: 128 } };
+    default:
+      return { image: { x: 0, y: 0, w: 128, h: 86 }, text: { x: 0, y: 86, w: 128, h: 42 } };
+  }
 };
 
 export const CASES: { id: CaseId; label: string; hint: string }[] = [
@@ -121,13 +148,15 @@ export const DEFAULT_OPTIONS: EmojiOptions = {
   shadow: true,
   stack: false,
   speed: 0.75,
+  layout: "below",
+  outlineColor: "#ffffff",
 };
 
 // A shared link that leaves a setting out means "off" (links made before a
 // setting existed), so only a link with no settings at all gets the defaults.
 export const OFF_OPTIONS: Pick<
   EmojiOptions,
-  "mode" | "outline" | "textCase" | "bold" | "italic" | "shadow" | "stack" | "speed"
+  "mode" | "outline" | "textCase" | "bold" | "italic" | "shadow" | "stack" | "speed" | "layout"
 > = {
   mode: "text",
   outline: false,
@@ -137,6 +166,7 @@ export const OFF_OPTIONS: Pick<
   shadow: false,
   stack: false,
   speed: 1,
+  layout: "below",
 };
 
 /** An uploaded picture and how it is cropped into the square. */
@@ -262,9 +292,19 @@ const silhouette = (name: string, from: HTMLCanvasElement, color: string) => {
   return canvas;
 };
 
-/** Moves and scales for shake and pulse, around the center of the square. */
-const animate = (ctx: CanvasRenderingContext2D, o: EmojiOptions, t: number) => {
-  ctx.translate(SIZE / 2, SIZE / 2);
+/**
+ * Moves the origin to the center of `region`, then (if `motion`) applies
+ * shake and pulse around it.
+ */
+const animate = (
+  ctx: CanvasRenderingContext2D,
+  o: EmojiOptions,
+  t: number,
+  region: Region = FULL,
+  motion = true,
+) => {
+  ctx.translate(region.x + region.w / 2, region.y + region.h / 2);
+  if (!motion) return;
   if (o.animation === "shake") {
     const a = t * Math.PI * 2;
     ctx.translate(Math.sin(a * 2) * 3, Math.cos(a * 3) * 2);
@@ -283,17 +323,20 @@ const drawImageFrame = (
   frame: number,
   t: number,
   scale: number,
+  region: Region = FULL,
+  motion = true, // false: "both" mode moves picture and text together instead
 ) => {
   const W = ctx.canvas.width;
   const H = ctx.canvas.height;
 
-  // Leave room for whatever grows past the square.
-  let box = SIZE;
-  if (o.animation === "pulse") box *= 0.86;
-  if (o.animation === "shake") box *= 0.92;
-  if (o.outline) box *= 0.9;
-  if (o.shadow) box *= 0.95;
-  const k = box / SIZE;
+  // Leave room for whatever grows past the area.
+  let k = 1;
+  if (motion && o.animation === "pulse") k *= 0.86;
+  if (motion && o.animation === "shake") k *= 0.92;
+  if (o.outline) k *= 0.9;
+  if (o.shadow) k *= 0.95;
+  const boxW = region.w * k;
+  const boxH = region.h * k;
 
   // 1. The cropped picture, moved by the animation.
   const layer = scratch("layer", W, H);
@@ -302,13 +345,13 @@ const drawImageFrame = (
   // would clip inside the last one and the picture would shrink away.
   l.save();
   l.setTransform(scale, 0, 0, scale, 0, 0);
-  animate(l, o, t);
-  if (o.animation === "scroll") {
+  animate(l, o, t, region, motion);
+  if (motion && o.animation === "scroll") {
     // from just off the right edge to just off the left edge
-    l.translate(SIZE / 2 + box / 2 - t * (SIZE + box), 0);
+    l.translate(region.w / 2 + boxW / 2 - t * (region.w + boxW), 0);
   }
   l.beginPath();
-  l.rect(-box / 2, -box / 2, box, box);
+  l.rect(-boxW / 2, -boxH / 2, boxW, boxH);
   l.clip();
   // Fit measures the picture as rotated, so a tilted picture still fits whole.
   const rad = (img.rotation * Math.PI) / 180;
@@ -316,8 +359,8 @@ const drawImageFrame = (
   const rw = img.width * cos + img.height * sin;
   const rh = img.width * sin + img.height * cos;
   const fitScale = img.fit === "cover"
-    ? Math.max(SIZE / img.width, SIZE / img.height)
-    : Math.min(SIZE / rw, SIZE / rh);
+    ? Math.max(region.w / img.width, region.h / img.height)
+    : Math.min(region.w / rw, region.h / rh);
   const s = fitScale * img.zoom * k;
   const dw = img.width * s;
   const dh = img.height * s;
@@ -332,7 +375,7 @@ const drawImageFrame = (
   // 2. Sticker outline: the shape, in one color, nudged in every direction.
   const comp = scratch("comp", W, H);
   if (o.outline) {
-    const sil = silhouette("outline", layer.canvas, o.color);
+    const sil = silhouette("outline", layer.canvas, o.outlineColor);
     const r = 3 * scale;
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2;
@@ -362,7 +405,6 @@ export const drawFrame = (
 ) => {
   const anim = getAnimation(o.animation);
   const t = anim.frames > 1 ? frame / anim.frames : 0; // 0..1, loops cleanly
-  const pad = 6;
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -379,9 +421,45 @@ export const drawFrame = (
     return;
   }
 
+  if (o.mode === "text") {
+    drawText(ctx, o, frame, t);
+    return;
+  }
+
+  // "both": draw the picture and the text into their own areas (each with its
+  // own colors and effects), then move the result as one piece.
+  const W = ctx.canvas.width;
+  const H = ctx.canvas.height;
+  const both = scratch("both", W, H);
+  const regions = layoutRegions(o.layout);
+  if (image) drawImageFrame(both.ctx, o, image, frame, t, scale, regions.image, false);
+  both.ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  drawText(both.ctx, o, frame, t, regions.text, false);
+
+  let k = 1;
+  if (o.animation === "pulse") k = 0.86;
+  if (o.animation === "shake") k = 0.92;
+  const w = SIZE * k;
+  ctx.save();
+  animate(ctx, o, t);
+  if (o.animation === "scroll") ctx.translate(SIZE / 2 + w / 2 - t * (SIZE + w), 0);
+  ctx.drawImage(both.canvas, -w / 2, -w / 2, w, w);
+  ctx.restore();
+};
+
+/** Draws the text into `region` (emoji pixels); `ctx` is already scaled. */
+const drawText = (
+  ctx: CanvasRenderingContext2D,
+  o: EmojiOptions,
+  frame: number,
+  t: number,
+  region: Region = FULL,
+  motion = true,
+) => {
+  const pad = region.w < 100 || region.h < 100 ? 4 : 6;
   const shown = transformText(o);
   const text = shown.trim() ? shown : " ";
-  const scroll = o.animation === "scroll";
+  const scroll = motion && o.animation === "scroll";
   const lines = scroll ? [text.replace(/\s*\n\s*/g, " ")] : text.split("\n");
 
   // Measure at 100px, then scale to fit the square.
@@ -393,11 +471,12 @@ export const drawFrame = (
   const gap = 0.04 * lineH;
   const blockH = lines.length * lineH + (lines.length - 1) * gap;
 
-  const room = SIZE - pad * 2;
+  const roomW = region.w - pad * 2;
+  const roomH = region.h - pad * 2;
   let px = scroll
-    ? (room * 0.85 * 100) / lineH
-    : Math.min((room * 100) / maxW, (room * 100) / blockH);
-  if (o.animation === "pulse") px *= 0.86; // leave room to grow
+    ? (roomH * 0.85 * 100) / lineH
+    : Math.min((roomW * 100) / maxW, (roomH * 100) / blockH);
+  if (motion && o.animation === "pulse") px *= 0.86; // leave room to grow
   if (o.outline) px *= 0.94;
   if (o.bold) px *= 0.95;
   if (o.shadow) px *= 0.95;
@@ -409,7 +488,8 @@ export const drawFrame = (
   ctx.textBaseline = "alphabetic";
   ctx.lineJoin = "round";
 
-  animate(ctx, o, t);
+  ctx.save();
+  animate(ctx, o, t, region, motion);
 
   let fill = o.color;
   if (o.animation === "rainbow") fill = `hsl(${Math.round(t * 360)}, 95%, 55%)`;
@@ -425,7 +505,7 @@ export const drawFrame = (
     if (scroll) {
       const w = widths[i] * k;
       // from fully off the right edge to fully off the left edge
-      x = SIZE / 2 - t * (SIZE + w);
+      x = region.w / 2 - t * (region.w + w);
     }
     // Hard shadow (no blur) so it survives GIF's on/off transparency.
     if (o.shadow) {
@@ -452,4 +532,5 @@ export const drawFrame = (
     }
     ctx.fillText(line, x, y);
   });
+  ctx.restore();
 };

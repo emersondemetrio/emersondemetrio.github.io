@@ -134,14 +134,31 @@ body {
   display: none;
   position: fixed;
   inset: 0;
+  /* <dialog> defaults to fit-content + margin: auto; cover the whole screen */
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
   z-index: 1000;
   align-items: center;
   justify-content: center;
   background: rgba(0, 0, 0, 0.5);
 }
 .modal.modal-open { display: flex; }
+/* Full-screen click target behind the box: clicking outside closes the modal. */
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
 .modal-box {
   position: relative;
+  z-index: 1;
   background: var(--mx-bg);
   color: var(--mx-ink);
   border-radius: 1rem;
