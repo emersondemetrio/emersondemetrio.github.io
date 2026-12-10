@@ -949,8 +949,16 @@ video {
   animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
+.cursor-grab {
+  cursor: grab;
+}
+
 .cursor-pointer {
   cursor: pointer;
+}
+
+.touch-none {
+  touch-action: none;
 }
 
 .select-none {
@@ -1258,6 +1266,10 @@ video {
   padding: 1rem;
 }
 
+.p-5 {
+  padding: 1.25rem;
+}
+
 .p-6 {
   padding: 1.5rem;
 }
@@ -1405,6 +1417,11 @@ video {
 
 .leading-tight {
   line-height: 1.25;
+}
+
+.text-\[\#efeae0\] {
+  --tw-text-opacity: 1;
+  color: rgb(239 234 224 / var(--tw-text-opacity));
 }
 
 .text-\[var\(--mx-accent\)\] {
@@ -2202,6 +2219,10 @@ body {
 
 .focus\:outline-\[var\(--mx-accent\)\]:focus {
   outline-color: var(--mx-accent);
+}
+
+.active\:cursor-grabbing:active {
+  cursor: grabbing;
 }
 
 @media (min-width: 640px) {
