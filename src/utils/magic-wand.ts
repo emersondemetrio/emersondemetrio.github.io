@@ -123,3 +123,34 @@ export const removeSolidBackground = (
   ctx.putImageData(new ImageData(out, w, h), 0, 0);
   return canvas;
 };
+
+/**
+ * Crops away the fully transparent border around the subject, so a cutout
+ * fills its frame instead of floating in the original photo's empty space.
+ * `padding` keeps a little room (in pixels) for soft edges.
+ */
+export const cropToContent = (canvas: HTMLCanvasElement, padding = 2): HTMLCanvasElement => {
+  const { width: w, height: h } = canvas;
+  const d = canvas.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, w, h).data;
+  let top = h, left = w, right = -1, bottom = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (d[(y * w + x) * 4 + 3] > 16) {
+        if (x < left) left = x;
+        if (x > right) right = x;
+        if (y < top) top = y;
+        if (y > bottom) bottom = y;
+      }
+    }
+  }
+  if (right < 0) return canvas; // nothing left: keep as is
+  left = Math.max(0, left - padding);
+  top = Math.max(0, top - padding);
+  right = Math.min(w - 1, right + padding);
+  bottom = Math.min(h - 1, bottom + padding);
+  const out = document.createElement("canvas");
+  out.width = right - left + 1;
+  out.height = bottom - top + 1;
+  out.getContext("2d")!.drawImage(canvas, left, top, out.width, out.height, 0, 0, out.width, out.height);
+  return out;
+};

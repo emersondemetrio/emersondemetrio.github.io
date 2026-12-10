@@ -148,6 +148,7 @@ export type ImageLayer = {
   zoom: number; // 1 = as fitted
   x: number; // pan, in emoji pixels (0-128 scale)
   y: number;
+  rotation: number; // degrees; 45 tilts long things (a guitar) corner to corner
 };
 
 export const SPEED = { min: 0.25, max: 3, step: 0.25 };
@@ -309,16 +310,23 @@ const drawImageFrame = (
   l.beginPath();
   l.rect(-box / 2, -box / 2, box, box);
   l.clip();
+  // Fit measures the picture as rotated, so a tilted picture still fits whole.
+  const rad = (img.rotation * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+  const rw = img.width * cos + img.height * sin;
+  const rh = img.width * sin + img.height * cos;
   const fitScale = img.fit === "cover"
     ? Math.max(SIZE / img.width, SIZE / img.height)
-    : Math.min(SIZE / img.width, SIZE / img.height);
+    : Math.min(SIZE / rw, SIZE / rh);
   const s = fitScale * img.zoom * k;
   const dw = img.width * s;
   const dh = img.height * s;
   if (o.animation === "rainbow") l.filter = `hue-rotate(${Math.round(t * 360)}deg) saturate(1.6)`;
   if (o.animation === "flash" && frame % 2 === 1) l.filter = "invert(1)";
   l.imageSmoothingQuality = "high";
-  l.drawImage(img.source, -dw / 2 + img.x * k, -dh / 2 + img.y * k, dw, dh);
+  l.translate(img.x * k, img.y * k);
+  l.rotate(rad);
+  l.drawImage(img.source, -dw / 2, -dh / 2, dw, dh);
   l.restore();
 
   // 2. Sticker outline: the shape, in one color, nudged in every direction.
