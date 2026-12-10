@@ -1,4 +1,5 @@
 import {
+  Config,
   ImageSource,
   removeBackground as removeBackgroundFromImage,
 } from "@imgly/background-removal";
@@ -12,7 +13,9 @@ export const useRemoveBackground = () => {
   const [error, setError] = useState<unknown>(null);
   const [progress, setProgress] = useState<string | null>(null);
 
-  const REMOVE_MASK_MODEL = "isnet";
+  const REMOVE_MASK_MODEL: Config["model"] = "isnet";
+
+  type Progress = (key: string, current: number, total: number) => void;
 
   // @imgly/background-removal memoizes its session-init promise by
   // JSON.stringify({ model, device, ... }), and that cache is never evicted
@@ -25,14 +28,17 @@ export const useRemoveBackground = () => {
   const runRemoveBackground = (
     file: ImageSource,
     device: "cpu" | "gpu",
-    cacheBust?: string
+    model: Config["model"],
+    cacheBust?: string,
+    onProgress?: Progress,
   ) =>
     removeBackgroundFromImage(file, {
-      model: REMOVE_MASK_MODEL,
+      model,
       device,
       ...(cacheBust ? { fetchArgs: { _retryToken: cacheBust } } : {}),
       progress: (key, current, total) => {
         setProgress(`Downloading ${key}: ${current} of ${total}`);
+        onProgress?.(key, current, total);
       },
     });
 
@@ -41,11 +47,16 @@ export const useRemoveBackground = () => {
     output = "no-bg",
     download = false,
     forceRetry = false,
+    model = REMOVE_MASK_MODEL,
+    onProgress,
   }: {
     file: ImageSource;
     output?: string;
     download?: boolean;
     forceRetry?: boolean;
+    /** "isnet_quint8" is ~4x smaller to download; fine for small outputs. */
+    model?: Config["model"];
+    onProgress?: Progress;
   }) => {
     try {
       setProgress("Started.");
@@ -55,13 +66,13 @@ export const useRemoveBackground = () => {
       const cacheBust = forceRetry ? `${Date.now()}-${Math.random()}` : undefined;
       let blob;
       try {
-        blob = await runRemoveBackground(file, preferredDevice, cacheBust);
+        blob = await runRemoveBackground(file, preferredDevice, model, cacheBust, onProgress);
       } catch (deviceError) {
         // The WebGPU/JSEP backend can fail to resolve its worker-proxied wasm
         // (e.g. "Failed to parse URL from ort-wasm-simd.jsep.wasm") on some
         // browsers/bundler setups. Fall back to the CPU backend before giving up.
         if (preferredDevice !== "cpu") {
-          blob = await runRemoveBackground(file, "cpu", cacheBust);
+          blob = await runRemoveBackground(file, "cpu", model, cacheBust, onProgress);
         } else {
           throw deviceError;
         }

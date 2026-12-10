@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { Page } from "@/components/page/page";
 import { githubBaseUrl } from "@/constants";
+import { useRemoveBackground } from "@/hooks/use-remove-background/use-remove-background";
 import {
   AnimationId,
   ANIMATIONS,
@@ -24,6 +25,7 @@ import {
   OFF_OPTIONS,
   SIZE,
   SLACK_MAX_BYTES,
+  slugFromFileName,
   SPEED,
   SPEED_PRESETS,
   toSlug,
@@ -109,9 +111,19 @@ const DEFAULT_CROP: Crop = { fit: "cover", zoom: 1, x: 0, y: 0 };
 const MAX_SOURCE_PX = 1024; // big photos are shrunk once, so every frame draws fast
 const ZOOM = { min: 0.5, max: 4, step: 0.05 };
 
-const readPicture = async (file: File): Promise<Picture> => {
+const pictureToBlob = (p: Picture): Promise<Blob> => {
+  const canvas = document.createElement("canvas");
+  canvas.width = p.width;
+  canvas.height = p.height;
+  canvas.getContext("2d")!.drawImage(p.source, 0, 0);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't read the picture"))), "image/png")
+  );
+};
+
+const readPicture = async (file: Blob, fileName: string): Promise<Picture> => {
   const bitmap = await createImageBitmap(file);
-  const name = file.name.replace(/\.[^.]+$/, "") || "emoji";
+  const name = fileName.replace(/\.[^.]+$/, "") || "emoji";
   const longest = Math.max(bitmap.width, bitmap.height);
   if (longest <= MAX_SOURCE_PX) {
     return { source: bitmap, width: bitmap.width, height: bitmap.height, name };
@@ -291,6 +303,11 @@ export const EmojiMaker = () => {
   const [picture, setPicture] = useState<Picture | null>(null);
   const [crop, setCrop] = useState<Crop>(DEFAULT_CROP);
   const [dragOver, setDragOver] = useState(false);
+  // Background removal: the picture before it, and how far along it is.
+  const { removeBackground } = useRemoveBackground();
+  const [original, setOriginal] = useState<Picture | null>(null);
+  const [bgJob, setBgJob] = useState<{ step: string } | null>(null);
+  const bgFailed = useRef(false);
   const drag = useRef<{ x: number; y: number } | null>(null);
 
   const isImage = options.mode === "image";
@@ -300,7 +317,7 @@ export const EmojiMaker = () => {
   );
   const anim = getAnimation(options.animation);
   const delay = frameDelay(options);
-  const slug = toSlug(isImage ? picture?.name ?? "emoji" : transformText(options));
+  const slug = isImage ? slugFromFileName(picture?.name ?? "emoji") : toSlug(transformText(options));
 
   const loadFile = useCallback(async (file: File | undefined) => {
     if (!file) return;
@@ -309,14 +326,54 @@ export const EmojiMaker = () => {
       return;
     }
     try {
-      const next = await readPicture(file);
+      const next = await readPicture(file, file.name);
       setPicture(next);
+      setOriginal(null);
       setCrop(DEFAULT_CROP);
       update({ mode: "image" });
     } catch {
       toast.error("Couldn't read that image. Try PNG, JPG, WebP or GIF.");
     }
   }, [update]);
+
+  // Runs an AI model in the browser. The first run downloads it (~40 MB),
+  // later runs reuse the browser's cache.
+  const removePictureBackground = async () => {
+    if (!picture || bgJob) return;
+    setBgJob({ step: "Starting..." });
+    try {
+      const { url } = await removeBackground({
+        file: await pictureToBlob(picture),
+        model: "isnet_quint8", // smallest model; plenty for a 128 px emoji
+        forceRetry: bgFailed.current,
+        onProgress: (key, current, total) => {
+          const step = key.startsWith("fetch")
+            ? `Downloading the model... ${total ? Math.round((current / total) * 100) : 0}%`
+            : "Removing the background...";
+          setBgJob({ step });
+        },
+      });
+      const blob = await (await fetch(url)).blob();
+      URL.revokeObjectURL(url);
+      const cut = await readPicture(blob, picture.name);
+      setOriginal((o) => o ?? picture);
+      setPicture({ ...cut, name: picture.name });
+      bgFailed.current = false;
+      toast.success("Background removed");
+    } catch (e) {
+      bgFailed.current = true;
+      console.error(e);
+      toast.error("Couldn't remove the background. Check your connection and try again.");
+    } finally {
+      setBgJob(null);
+    }
+  };
+
+  const restoreOriginal = () => {
+    if (!original) return;
+    setPicture(original);
+    setOriginal(null);
+  };
 
   // Paste an image from anywhere on the page.
   useEffect(() => {
@@ -449,13 +506,22 @@ export const EmojiMaker = () => {
               <div className="flex flex-col gap-2">
                 <Label>Image</Label>
                 <label
-                  className={`flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed p-5 text-center cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-[var(--mx-accent)] ${
+                  className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed p-5 text-center cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-[var(--mx-accent)] ${
                     dragOver ? "border-[var(--mx-accent)]" : "border-[var(--mx-line)]"
                   }`}
                 >
-                  <span className="font-semibold">
-                    {picture ? `${picture.name} · ${picture.width}×${picture.height}` : "Choose an image"}
-                  </span>
+                  {picture
+                    ? (
+                      // minmax(0, 1fr): a long file name gets cut off with "..."
+                      // instead of stretching the whole page sideways.
+                      <span className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-baseline gap-1 font-semibold" title={picture.name}>
+                        <span className="truncate text-right">{picture.name}</span>
+                        <span className="font-normal text-[var(--mx-muted)]">
+                          {picture.width}×{picture.height}
+                        </span>
+                      </span>
+                    )
+                    : <span className="font-semibold">Choose an image</span>}
                   <span className="text-sm text-[var(--mx-muted)]">
                     {picture ? "Click to replace, or drop / paste another" : "or drop it here, or paste it (Ctrl/Cmd + V)"}
                   </span>
@@ -469,6 +535,26 @@ export const EmojiMaker = () => {
                     }}
                   />
                 </label>
+                {picture && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-outline min-h-[44px]"
+                      onClick={removePictureBackground}
+                      disabled={!!bgJob}
+                    >
+                      {bgJob ? "Working..." : original ? "Try again" : "Try to remove background"}
+                    </button>
+                    {original && !bgJob && (
+                      <button type="button" className="btn btn-outline min-h-[44px]" onClick={restoreOriginal}>
+                        Restore original
+                      </button>
+                    )}
+                    <span className="text-sm text-[var(--mx-muted)]" aria-live="polite">
+                      {bgJob?.step ?? (original ? "" : "AI in your browser. First time downloads ~40 MB.")}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {picture && (
@@ -709,12 +795,17 @@ export const EmojiMaker = () => {
               {lastSize !== null && ` · ${(lastSize / 1024).toFixed(1)} KB`}
               {lastSize !== null && lastSize > SLACK_MAX_BYTES && " (over 128 KB)"}
             </p>
-            <div className="flex flex-wrap justify-center gap-3">
+            <div className="flex max-w-full flex-wrap justify-center gap-3">
               <button type="button" className="btn btn-primary min-h-[44px] px-6" onClick={download} disabled={busy || (isImage && !picture)}>
                 {busy ? "Encoding..." : anim.frames > 1 ? "Download GIF" : "Download PNG"}
               </button>
-              <button type="button" className="btn btn-outline min-h-[44px] font-mono" onClick={copySlug}>
-                :{slug}:
+              <button
+                type="button"
+                className="btn btn-outline min-h-[44px] max-w-full font-mono"
+                onClick={copySlug}
+                title={`Copy :${slug}:`}
+              >
+                <span className="min-w-0 truncate">:{slug}:</span>
               </button>
               <button type="button" className="btn btn-outline min-h-[44px]" onClick={copyLink}>
                 Copy link
@@ -728,7 +819,7 @@ export const EmojiMaker = () => {
           </div>
 
           <p className="text-sm text-[var(--mx-muted)]">
-            Then in Slack: <a className="underline text-[var(--mx-accent)]" href="https://slack.com/customize/emoji" target="_blank" rel="noreferrer">Customize workspace › Add emoji</a>, upload the file and paste <code>{slug}</code> as the name. Everything runs in your browser; nothing is uploaded anywhere.
+            Then in Slack: <a className="underline text-[var(--mx-accent)]" href="https://slack.com/customize/emoji" target="_blank" rel="noreferrer">Customize workspace › Add emoji</a>, upload the file and paste <code className="break-all">{slug}</code> as the name. Everything runs in your browser; nothing is uploaded anywhere.
           </p>
         </section>
       </div>

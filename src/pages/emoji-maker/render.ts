@@ -196,6 +196,26 @@ export const toSlug = (text: string) => {
   return slug || "emoji";
 };
 
+const MAX_SLUG = 32;
+
+/**
+ * Emoji name from a file name: drops timestamps and hashes
+ * ("photo_20260130105716_d72864a3ab7f") and keeps it short.
+ */
+export const slugFromFileName = (name: string) => {
+  const words = toSlug(name)
+    .split("-")
+    .filter((w) => !/^\d{6,}$/.test(w)) // timestamps, ids
+    .filter((w) => !(w.length >= 8 && /\d/.test(w) && /^[0-9a-f]+$/.test(w))); // hashes
+  let slug = "";
+  for (const w of words) {
+    const next = slug ? `${slug}-${w}` : w;
+    if (next.length > MAX_SLUG) break;
+    slug = next;
+  }
+  return slug || toSlug(name).slice(0, MAX_SLUG).replace(/-+$/, "") || "emoji";
+};
+
 const contrastOf = (hex: string) => {
   const n = parseInt(hex.replace("#", ""), 16);
   const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
