@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { Page } from "@/components/page/page";
 import { githubBaseUrl } from "@/constants";
-import { useRemoveBackground } from "@/hooks/use-remove-background/use-remove-background";
 import {
   AnimationId,
   ANIMATIONS,
@@ -32,6 +31,7 @@ import {
   transformText,
 } from "./render";
 import { exportEmoji } from "./export";
+import { removeSolidBackground, WAND_DEFAULT_STRENGTH } from "./wand";
 
 const PREVIEW_SCALE = 2;
 const MAX_TEXT = 40;
@@ -110,16 +110,6 @@ type Crop = Pick<ImageLayer, "fit" | "zoom" | "x" | "y">;
 const DEFAULT_CROP: Crop = { fit: "cover", zoom: 1, x: 0, y: 0 };
 const MAX_SOURCE_PX = 1024; // big photos are shrunk once, so every frame draws fast
 const ZOOM = { min: 0.5, max: 4, step: 0.05 };
-
-const pictureToBlob = (p: Picture): Promise<Blob> => {
-  const canvas = document.createElement("canvas");
-  canvas.width = p.width;
-  canvas.height = p.height;
-  canvas.getContext("2d")!.drawImage(p.source, 0, 0);
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't read the picture"))), "image/png")
-  );
-};
 
 const readPicture = async (file: Blob, fileName: string): Promise<Picture> => {
   const bitmap = await createImageBitmap(file);
@@ -303,17 +293,23 @@ export const EmojiMaker = () => {
   const [picture, setPicture] = useState<Picture | null>(null);
   const [crop, setCrop] = useState<Crop>(DEFAULT_CROP);
   const [dragOver, setDragOver] = useState(false);
-  // Background removal: the picture before it, and how far along it is.
-  const { removeBackground } = useRemoveBackground();
-  const [original, setOriginal] = useState<Picture | null>(null);
-  const [bgJob, setBgJob] = useState<{ step: string } | null>(null);
-  const bgFailed = useRef(false);
+  // Magic wand background removal. `picture` stays the original, so it can be
+  // turned off or re-tuned at any time.
+  const [wand, setWand] = useState({ on: false, strength: WAND_DEFAULT_STRENGTH });
+  const wandStrength = useDeferredValue(wand.strength); // keeps the slider smooth
+  const cutout = useMemo(
+    () =>
+      picture && wand.on
+        ? { ...picture, source: removeSolidBackground(picture.source, picture.width, picture.height, wandStrength) }
+        : picture,
+    [picture, wand.on, wandStrength],
+  );
   const drag = useRef<{ x: number; y: number } | null>(null);
 
   const isImage = options.mode === "image";
   const image: ImageLayer | null = useMemo(
-    () => (isImage && picture ? { ...picture, ...crop } : null),
-    [isImage, picture, crop],
+    () => (isImage && cutout ? { ...cutout, ...crop } : null),
+    [isImage, cutout, crop],
   );
   const anim = getAnimation(options.animation);
   const delay = frameDelay(options);
@@ -328,52 +324,13 @@ export const EmojiMaker = () => {
     try {
       const next = await readPicture(file, file.name);
       setPicture(next);
-      setOriginal(null);
+      setWand({ on: false, strength: WAND_DEFAULT_STRENGTH });
       setCrop(DEFAULT_CROP);
       update({ mode: "image" });
     } catch {
       toast.error("Couldn't read that image. Try PNG, JPG, WebP or GIF.");
     }
   }, [update]);
-
-  // Runs an AI model in the browser. The first run downloads it (~40 MB),
-  // later runs reuse the browser's cache.
-  const removePictureBackground = async () => {
-    if (!picture || bgJob) return;
-    setBgJob({ step: "Starting..." });
-    try {
-      const { url } = await removeBackground({
-        file: await pictureToBlob(picture),
-        model: "isnet_quint8", // smallest model; plenty for a 128 px emoji
-        forceRetry: bgFailed.current,
-        onProgress: (key, current, total) => {
-          const step = key.startsWith("fetch")
-            ? `Downloading the model... ${total ? Math.round((current / total) * 100) : 0}%`
-            : "Removing the background...";
-          setBgJob({ step });
-        },
-      });
-      const blob = await (await fetch(url)).blob();
-      URL.revokeObjectURL(url);
-      const cut = await readPicture(blob, picture.name);
-      setOriginal((o) => o ?? picture);
-      setPicture({ ...cut, name: picture.name });
-      bgFailed.current = false;
-      toast.success("Background removed");
-    } catch (e) {
-      bgFailed.current = true;
-      console.error(e);
-      toast.error("Couldn't remove the background. Check your connection and try again.");
-    } finally {
-      setBgJob(null);
-    }
-  };
-
-  const restoreOriginal = () => {
-    if (!original) return;
-    setPicture(original);
-    setOriginal(null);
-  };
 
   // Paste an image from anywhere on the page.
   useEffect(() => {
@@ -512,10 +469,10 @@ export const EmojiMaker = () => {
                 >
                   {picture
                     ? (
-                      // minmax(0, 1fr): a long file name gets cut off with "..."
+                      // minmax(0, auto): a long file name gets cut off with "..."
                       // instead of stretching the whole page sideways.
-                      <span className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-baseline gap-1 font-semibold" title={picture.name}>
-                        <span className="truncate text-right">{picture.name}</span>
+                      <span className="grid w-full grid-cols-[minmax(0,auto)_auto] justify-center items-baseline gap-1 font-semibold" title={picture.name}>
+                        <span className="truncate">{picture.name}</span>
                         <span className="font-normal text-[var(--mx-muted)]">
                           {picture.width}×{picture.height}
                         </span>
@@ -536,23 +493,42 @@ export const EmojiMaker = () => {
                   />
                 </label>
                 {picture && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      className="btn btn-outline min-h-[44px]"
-                      onClick={removePictureBackground}
-                      disabled={!!bgJob}
-                    >
-                      {bgJob ? "Working..." : original ? "Try again" : "Try to remove background"}
-                    </button>
-                    {original && !bgJob && (
-                      <button type="button" className="btn btn-outline min-h-[44px]" onClick={restoreOriginal}>
-                        Restore original
-                      </button>
+                  <div className="flex flex-col gap-2 mt-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Pill
+                        active={wand.on}
+                        onClick={() => setWand((w) => ({ ...w, on: !w.on }))}
+                        title="Erase the background that touches the edges"
+                      >
+                        Remove background
+                      </Pill>
+                      <span className="text-sm text-[var(--mx-muted)]">
+                        Best on plain backgrounds: white, studio, screenshots.
+                      </span>
+                    </div>
+                    {wand.on && (
+                      <>
+                        <div className="flex items-center justify-between gap-3">
+                          <label htmlFor="emoji-wand" className="text-sm font-semibold text-[var(--mx-muted)]">
+                            Strength
+                          </label>
+                          <span className="text-sm font-mono tabular-nums">{wand.strength}</span>
+                        </div>
+                        <input
+                          id="emoji-wand"
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={wand.strength}
+                          onChange={(e) => setWand((w) => ({ ...w, strength: Number(e.target.value) }))}
+                          className="w-full h-11 cursor-pointer accent-[var(--mx-accent)]"
+                        />
+                        <p className="text-sm text-[var(--mx-muted)]">
+                          Raise it if bits of background remain, lower it if it eats into the picture.
+                        </p>
+                      </>
                     )}
-                    <span className="text-sm text-[var(--mx-muted)]" aria-live="polite">
-                      {bgJob?.step ?? (original ? "" : "AI in your browser. First time downloads ~40 MB.")}
-                    </span>
                   </div>
                 )}
               </div>
