@@ -18,7 +18,10 @@ import {
   FONTS,
   frameDelay,
   getAnimation,
+  ImageLayer,
   loadFonts,
+  Mode,
+  OFF_OPTIONS,
   SIZE,
   SLACK_MAX_BYTES,
   SPEED,
@@ -31,16 +34,25 @@ import { exportEmoji } from "./export";
 const PREVIEW_SCALE = 2;
 const MAX_TEXT = 40;
 
-// All settings live in the URL, so a link recreates the exact emoji.
+// All settings live in the URL, so a link recreates the exact emoji (the
+// picture itself stays in the browser: it is never uploaded anywhere).
 const useEmojiOptions = () => {
   const [params, setParams] = useSearchParams();
 
   const options: EmojiOptions = useMemo(() => {
+    // A first visit (no settings) gets the defaults. A shared link that leaves
+    // a setting out was made before it existed, so it means "off".
+    const fresh = !params.has("t");
+    const off = fresh ? DEFAULT_OPTIONS : { ...DEFAULT_OPTIONS, ...OFF_OPTIONS };
+    const flag = (key: string, fallback: boolean) =>
+      params.has(key) ? params.get(key) === "1" : fallback;
     const font = params.get("f") as FontId;
     const animation = params.get("a") as AnimationId;
     const textCase = params.get("x") as CaseId;
     const hex = (v: string | null) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
+    const speed = Number(params.get("sp"));
     return {
+      mode: (params.get("m") === "image" ? "image" : "text") as Mode,
       text: params.get("t") ?? DEFAULT_OPTIONS.text,
       font: FONTS.some((x) => x.id === font) ? font : DEFAULT_OPTIONS.font,
       color: hex(params.get("c")) ?? DEFAULT_OPTIONS.color,
@@ -50,36 +62,36 @@ const useEmojiOptions = () => {
       animation: ANIMATIONS.some((x) => x.id === animation)
         ? animation
         : DEFAULT_OPTIONS.animation,
-      outline: params.get("o") === "1",
-      textCase: CASES.some((x) => x.id === textCase) ? textCase : DEFAULT_OPTIONS.textCase,
-      bold: params.get("bo") === "1",
-      italic: params.get("it") === "1",
-      shadow: params.get("sh") === "1",
-      stack: params.get("st") === "1",
-      speed: (() => {
-        const v = Number(params.get("sp"));
-        return v >= SPEED.min && v <= SPEED.max ? v : DEFAULT_OPTIONS.speed;
-      })(),
+      outline: flag("o", off.outline),
+      textCase: CASES.some((x) => x.id === textCase) ? textCase : off.textCase,
+      bold: flag("bo", off.bold),
+      italic: flag("it", off.italic),
+      shadow: flag("sh", off.shadow),
+      stack: flag("st", off.stack),
+      speed: speed >= SPEED.min && speed <= SPEED.max ? speed : off.speed,
     };
   }, [params]);
 
   const update = useCallback(
     (patch: Partial<EmojiOptions>) => {
       const next = { ...options, ...patch };
+      const bit = (v: boolean) => (v ? "1" : "0");
+      // Every setting is written, so links stay exact even if defaults change.
       setParams(
         {
+          ...(next.mode === "image" ? { m: "image" } : {}),
           t: next.text,
           f: next.font,
           c: next.color,
           b: next.background,
           a: next.animation,
-          ...(next.textCase !== "as-typed" ? { x: next.textCase } : {}),
-          ...(next.outline ? { o: "1" } : {}),
-          ...(next.bold ? { bo: "1" } : {}),
-          ...(next.italic ? { it: "1" } : {}),
-          ...(next.shadow ? { sh: "1" } : {}),
-          ...(next.stack ? { st: "1" } : {}),
-          ...(next.speed !== 1 ? { sp: String(next.speed) } : {}),
+          x: next.textCase,
+          o: bit(next.outline),
+          bo: bit(next.bold),
+          it: bit(next.italic),
+          sh: bit(next.shadow),
+          st: bit(next.stack),
+          sp: String(next.speed),
         },
         { replace: true },
       );
@@ -88,6 +100,31 @@ const useEmojiOptions = () => {
   );
 
   return { options, update };
+};
+
+type Picture = Pick<ImageLayer, "source" | "width" | "height"> & { name: string };
+type Crop = Pick<ImageLayer, "fit" | "zoom" | "x" | "y">;
+
+const DEFAULT_CROP: Crop = { fit: "cover", zoom: 1, x: 0, y: 0 };
+const MAX_SOURCE_PX = 1024; // big photos are shrunk once, so every frame draws fast
+const ZOOM = { min: 0.5, max: 4, step: 0.05 };
+
+const readPicture = async (file: File): Promise<Picture> => {
+  const bitmap = await createImageBitmap(file);
+  const name = file.name.replace(/\.[^.]+$/, "") || "emoji";
+  const longest = Math.max(bitmap.width, bitmap.height);
+  if (longest <= MAX_SOURCE_PX) {
+    return { source: bitmap, width: bitmap.width, height: bitmap.height, name };
+  }
+  const k = MAX_SOURCE_PX / longest;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * k);
+  canvas.height = Math.round(bitmap.height * k);
+  const ctx = canvas.getContext("2d")!;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return { source: canvas, width: canvas.width, height: canvas.height, name };
 };
 
 const useFonts = () => {
@@ -215,6 +252,35 @@ const SlackSample = ({ dark, source, tick }: {
   );
 };
 
+const ColorSwatches = ({ value, onChange, customLabel }: {
+  value: string;
+  onChange: (hex: string) => void;
+  customLabel: string;
+}) => (
+  <div className="flex flex-wrap gap-2 items-center">
+    {COLORS.map((c) => (
+      <button
+        key={c.value}
+        type="button"
+        aria-label={c.name}
+        aria-pressed={value === c.value}
+        onClick={() => onChange(c.value)}
+        className="w-11 h-11 rounded-full cursor-pointer"
+        style={{
+          background: c.value,
+          border: `3px solid ${value === c.value ? "var(--mx-accent)" : "var(--mx-line)"}`,
+        }}
+      />
+    ))}
+    <CustomColor
+      label={customLabel}
+      value={value}
+      active={!COLORS.some((c) => c.value === value)}
+      onChange={onChange}
+    />
+  </div>
+);
+
 export const EmojiMaker = () => {
   const { options, update } = useEmojiOptions();
   const fontsReady = useFonts();
@@ -222,10 +288,65 @@ export const EmojiMaker = () => {
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [lastSize, setLastSize] = useState<number | null>(null);
+  const [picture, setPicture] = useState<Picture | null>(null);
+  const [crop, setCrop] = useState<Crop>(DEFAULT_CROP);
+  const [dragOver, setDragOver] = useState(false);
+  const drag = useRef<{ x: number; y: number } | null>(null);
 
+  const isImage = options.mode === "image";
+  const image: ImageLayer | null = useMemo(
+    () => (isImage && picture ? { ...picture, ...crop } : null),
+    [isImage, picture, crop],
+  );
   const anim = getAnimation(options.animation);
   const delay = frameDelay(options);
-  const slug = toSlug(transformText(options));
+  const slug = toSlug(isImage ? picture?.name ?? "emoji" : transformText(options));
+
+  const loadFile = useCallback(async (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("That's not an image");
+      return;
+    }
+    try {
+      const next = await readPicture(file);
+      setPicture(next);
+      setCrop(DEFAULT_CROP);
+      update({ mode: "image" });
+    } catch {
+      toast.error("Couldn't read that image. Try PNG, JPG, WebP or GIF.");
+    }
+  }, [update]);
+
+  // Paste an image from anywhere on the page.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+      if (!file) return;
+      e.preventDefault();
+      loadFile(file);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [loadFile]);
+
+  // Drag the preview to move the picture inside the square.
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!image) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { x: e.clientX, y: e.clientY };
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drag.current) return;
+    const k = SIZE / e.currentTarget.getBoundingClientRect().width;
+    const dx = (e.clientX - drag.current.x) * k;
+    const dy = (e.clientY - drag.current.y) * k;
+    drag.current = { x: e.clientX, y: e.clientY };
+    setCrop((c) => ({ ...c, x: c.x + dx, y: c.y + dy }));
+  };
+  const onPointerUp = () => {
+    drag.current = null;
+  };
 
   // Draw the preview, frame by frame, at the same timing as the exported GIF.
   useEffect(() => {
@@ -237,7 +358,7 @@ export const EmojiMaker = () => {
       const frame = anim.frames > 1 ? Math.floor(now / delay) % anim.frames : 0;
       if (frame !== lastFrame) {
         lastFrame = frame;
-        drawFrame(ctx, options, frame, PREVIEW_SCALE);
+        drawFrame(ctx, options, frame, PREVIEW_SCALE, image);
         setTick((t) => t + 1);
       }
       if (anim.frames > 1) raf = requestAnimationFrame(loop);
@@ -245,12 +366,12 @@ export const EmojiMaker = () => {
     raf = requestAnimationFrame(loop);
     setLastSize(null);
     return () => cancelAnimationFrame(raf);
-  }, [options, anim, delay, fontsReady]);
+  }, [options, anim, delay, fontsReady, image]);
 
   const download = async () => {
     setBusy(true);
     try {
-      const { blob, ext } = await exportEmoji(options, SLACK_MAX_BYTES);
+      const { blob, ext } = await exportEmoji(options, image, SLACK_MAX_BYTES);
       setLastSize(blob.size);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -259,7 +380,11 @@ export const EmojiMaker = () => {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       if (blob.size > SLACK_MAX_BYTES) {
-        toast.warn("Over Slack's 128 KB limit. Try shorter text or a simpler animation.");
+        toast.warn(
+          isImage
+            ? "Over Slack's 128 KB limit. Try a simpler animation, or a picture with fewer details."
+            : "Over Slack's 128 KB limit. Try shorter text or a simpler animation.",
+        );
       }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Export failed");
@@ -289,99 +414,195 @@ export const EmojiMaker = () => {
   return (
     <Page
       name="Emoji Maker"
-      description="Type it. See it. Drop it in Slack."
+      description="Type it or drop a picture. See it. Drop it in Slack."
       repo={`${githubBaseUrl}/pages/emoji-maker/emoji-maker.tsx`}
     >
-      <div className="w-full max-w-5xl flex flex-wrap gap-6 items-start text-left">
+      <div
+        className="w-full max-w-5xl flex flex-wrap gap-6 items-start text-left"
+        onDragOver={(e) => {
+          if (![...e.dataTransfer.types].includes("Files")) return;
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+          setDragOver(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          loadFile(e.dataTransfer.files[0]);
+        }}
+      >
         {/* Controls */}
         <section className="flex-[1_1_360px] min-w-0 flex flex-col gap-6 p-6 rounded-2xl border border-[var(--mx-line)]">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="emoji-text">Text (Enter for a new line)</Label>
-            <textarea
-              id="emoji-text"
-              rows={2}
-              maxLength={MAX_TEXT}
-              value={options.text}
-              onChange={(e) => update({ text: e.target.value })}
-              className="text-xl font-semibold rounded-lg px-3 py-2 resize-y bg-transparent border border-[var(--mx-line)] focus:outline focus:outline-2 focus:outline-[var(--mx-accent)]"
-            />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label>Text style</Label>
+            <Label>Make it from</Label>
             <div className="flex flex-wrap gap-2">
-              {CASES.map((c) => (
-                <Pill key={c.id} active={options.textCase === c.id} onClick={() => update({ textCase: c.id })} title={c.hint}>
-                  {c.label}
-                </Pill>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Pill active={options.bold} onClick={() => update({ bold: !options.bold })} style={{ fontWeight: 900 }}>
-                Bold
-              </Pill>
-              <Pill active={options.italic} onClick={() => update({ italic: !options.italic })} style={{ fontStyle: "italic" }}>
-                Italic
-              </Pill>
-              <Pill active={options.shadow} onClick={() => update({ shadow: !options.shadow })} style={{ textShadow: "2px 2px 0 var(--mx-line)" }}>
-                Shadow
-              </Pill>
-              <Pill active={options.stack} onClick={() => update({ stack: !options.stack })} title="One word per line">
-                Stack words
-              </Pill>
+              <Pill active={!isImage} onClick={() => update({ mode: "text" })}>Text</Pill>
+              <Pill active={isImage} onClick={() => update({ mode: "image" })}>Image</Pill>
             </div>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <Label>Font</Label>
-            <div className="flex flex-wrap gap-2">
-              {FONTS.map((f) => (
-                <Pill
-                  key={f.id}
-                  active={options.font === f.id}
-                  onClick={() => update({ font: f.id })}
-                  style={{ fontFamily: `"${f.family}"`, fontWeight: Number(f.weight) }}
+          {isImage && (
+            <>
+              <div className="flex flex-col gap-2">
+                <Label>Image</Label>
+                <label
+                  className={`flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed p-5 text-center cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-[var(--mx-accent)] ${
+                    dragOver ? "border-[var(--mx-accent)]" : "border-[var(--mx-line)]"
+                  }`}
                 >
-                  {f.label}
-                </Pill>
-              ))}
-            </div>
-          </div>
+                  <span className="font-semibold">
+                    {picture ? `${picture.name} · ${picture.width}×${picture.height}` : "Choose an image"}
+                  </span>
+                  <span className="text-sm text-[var(--mx-muted)]">
+                    {picture ? "Click to replace, or drop / paste another" : "or drop it here, or paste it (Ctrl/Cmd + V)"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(e) => {
+                      loadFile(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
 
-          <div className="flex flex-col gap-2">
-            <Label>Text color</Label>
-            <div className="flex flex-wrap gap-2 items-center">
-              {COLORS.map((c) => (
-                <button
-                  key={c.value}
-                  type="button"
-                  aria-label={c.name}
-                  aria-pressed={options.color === c.value}
-                  onClick={() => update({ color: c.value })}
-                  className="w-11 h-11 rounded-full cursor-pointer"
-                  style={{
-                    background: c.value,
-                    border: `3px solid ${options.color === c.value ? "var(--mx-accent)" : "var(--mx-line)"}`,
-                  }}
+              {picture && (
+                <div className="flex flex-col gap-2">
+                  <Label>Crop</Label>
+                  <div className="flex flex-wrap gap-2">
+                    <Pill active={crop.fit === "cover"} onClick={() => setCrop({ ...DEFAULT_CROP, fit: "cover" })} title="Fill the square, cropping the edges">
+                      Fill
+                    </Pill>
+                    <Pill active={crop.fit === "contain"} onClick={() => setCrop({ ...DEFAULT_CROP, fit: "contain" })} title="Show the whole picture">
+                      Fit
+                    </Pill>
+                    <Pill active={false} onClick={() => setCrop((c) => ({ ...DEFAULT_CROP, fit: c.fit }))}>
+                      Reset
+                    </Pill>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 mt-1">
+                    <label htmlFor="emoji-zoom" className="text-sm font-semibold text-[var(--mx-muted)]">Zoom</label>
+                    <span className="text-sm font-mono tabular-nums">{crop.zoom.toFixed(2)}×</span>
+                  </div>
+                  <input
+                    id="emoji-zoom"
+                    type="range"
+                    min={ZOOM.min}
+                    max={ZOOM.max}
+                    step={ZOOM.step}
+                    value={crop.zoom}
+                    onChange={(e) => setCrop((c) => ({ ...c, zoom: Number(e.target.value) }))}
+                    className="w-full h-11 cursor-pointer accent-[var(--mx-accent)]"
+                  />
+                  <p className="text-sm text-[var(--mx-muted)]">Drag the preview to move the picture around.</p>
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2">
+                <Label>Effects</Label>
+                <div className="flex flex-wrap gap-2">
+                  <Pill active={options.outline} onClick={() => update({ outline: !options.outline })} title="Sticker-style border around the picture">
+                    Outline
+                  </Pill>
+                  <Pill active={options.shadow} onClick={() => update({ shadow: !options.shadow })} style={{ textShadow: "2px 2px 0 var(--mx-line)" }}>
+                    Shadow
+                  </Pill>
+                </div>
+                <p className="text-sm text-[var(--mx-muted)]">Outline follows the shape of transparent PNGs, like a sticker.</p>
+              </div>
+
+              {options.outline && (
+                <div className="flex flex-col gap-2">
+                  <Label>Outline color</Label>
+                  <ColorSwatches
+                    value={options.color}
+                    onChange={(color) => update({ color })}
+                    customLabel="Custom outline color"
+                  />
+                </div>
+              )}
+            </>
+          )}
+
+          {!isImage && (
+            <>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="emoji-text">Text (Enter for a new line)</Label>
+                <textarea
+                  id="emoji-text"
+                  rows={2}
+                  maxLength={MAX_TEXT}
+                  value={options.text}
+                  onChange={(e) => update({ text: e.target.value })}
+                  className="text-xl font-semibold rounded-lg px-3 py-2 resize-y bg-transparent border border-[var(--mx-line)] focus:outline focus:outline-2 focus:outline-[var(--mx-accent)]"
                 />
-              ))}
-              <CustomColor
-                label="Custom text color"
-                value={options.color}
-                active={!COLORS.some((c) => c.value === options.color)}
-                onChange={(color) => update({ color })}
-              />
-            </div>
-            <label className="flex items-center gap-2 text-sm cursor-pointer select-none mt-1">
-              <input
-                type="checkbox"
-                checked={options.outline}
-                onChange={(e) => update({ outline: e.target.checked })}
-                className="w-4 h-4 accent-[var(--mx-accent)]"
-              />
-              Outline (keeps text readable in light and dark Slack)
-            </label>
-          </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label>Text style</Label>
+                <div className="flex flex-wrap gap-2">
+                  {CASES.map((c) => (
+                    <Pill key={c.id} active={options.textCase === c.id} onClick={() => update({ textCase: c.id })} title={c.hint}>
+                      {c.label}
+                    </Pill>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Pill active={options.bold} onClick={() => update({ bold: !options.bold })} style={{ fontWeight: 900 }}>
+                    Bold
+                  </Pill>
+                  <Pill active={options.italic} onClick={() => update({ italic: !options.italic })} style={{ fontStyle: "italic" }}>
+                    Italic
+                  </Pill>
+                  <Pill active={options.shadow} onClick={() => update({ shadow: !options.shadow })} style={{ textShadow: "2px 2px 0 var(--mx-line)" }}>
+                    Shadow
+                  </Pill>
+                  <Pill active={options.stack} onClick={() => update({ stack: !options.stack })} title="One word per line">
+                    Stack words
+                  </Pill>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label>Font</Label>
+                <div className="flex flex-wrap gap-2">
+                  {FONTS.map((f) => (
+                    <Pill
+                      key={f.id}
+                      active={options.font === f.id}
+                      onClick={() => update({ font: f.id })}
+                      style={{ fontFamily: `"${f.family}"`, fontWeight: Number(f.weight) }}
+                    >
+                      {f.label}
+                    </Pill>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Label>Text color</Label>
+                <ColorSwatches
+                  value={options.color}
+                  onChange={(color) => update({ color })}
+                  customLabel="Custom text color"
+                />
+                <label className="flex items-center gap-2 text-sm cursor-pointer select-none mt-1">
+                  <input
+                    type="checkbox"
+                    checked={options.outline}
+                    onChange={(e) => update({ outline: e.target.checked })}
+                    className="w-4 h-4 accent-[var(--mx-accent)]"
+                  />
+                  Outline (keeps text readable in light and dark Slack)
+                </label>
+              </div>
+            </>
+          )}
 
           <div className="flex flex-col gap-2">
             <Label>Background</Label>
@@ -445,7 +666,7 @@ export const EmojiMaker = () => {
         <section className="flex-[1_1_400px] min-w-0 flex flex-col gap-5">
           <div className="flex flex-col items-center gap-4 p-6 rounded-2xl border border-[var(--mx-line)]">
             <div
-              className="w-64 h-64 rounded-xl overflow-hidden"
+              className="relative w-64 h-64 rounded-xl overflow-hidden"
               style={{
                 backgroundColor: "#2a2722",
                 backgroundImage:
@@ -458,10 +679,29 @@ export const EmojiMaker = () => {
                 ref={canvasRef}
                 width={SIZE * PREVIEW_SCALE}
                 height={SIZE * PREVIEW_SCALE}
-                className="w-64 h-64"
-                aria-label={`Emoji preview: ${options.text}`}
+                className={`w-64 h-64 ${image ? "cursor-grab active:cursor-grabbing touch-none" : ""}`}
+                aria-label={isImage ? `Emoji preview: ${picture?.name ?? "no image yet"}` : `Emoji preview: ${options.text}`}
                 role="img"
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={onPointerUp}
               />
+              {isImage && !picture && (
+                <label className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-[#efeae0] cursor-pointer">
+                  <span className="text-lg font-semibold">Drop an image</span>
+                  <span className="text-sm opacity-80">or click to choose, or paste it</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(e) => {
+                      loadFile(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              )}
             </div>
             <p className="text-sm text-[var(--mx-muted)]">
               {SIZE}×{SIZE} px · {options.background === "none" ? "transparent" : "solid"} ·{" "}
@@ -470,7 +710,7 @@ export const EmojiMaker = () => {
               {lastSize !== null && lastSize > SLACK_MAX_BYTES && " (over 128 KB)"}
             </p>
             <div className="flex flex-wrap justify-center gap-3">
-              <button type="button" className="btn btn-primary min-h-[44px] px-6" onClick={download} disabled={busy}>
+              <button type="button" className="btn btn-primary min-h-[44px] px-6" onClick={download} disabled={busy || (isImage && !picture)}>
                 {busy ? "Encoding..." : anim.frames > 1 ? "Download GIF" : "Download PNG"}
               </button>
               <button type="button" className="btn btn-outline min-h-[44px] font-mono" onClick={copySlug}>
