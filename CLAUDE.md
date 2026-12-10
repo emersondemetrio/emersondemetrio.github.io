@@ -67,7 +67,7 @@ Old routes redirect to `/labs/*` equivalents via `Navigate`.
 
 ### Styling
 
-Tailwind + DaisyUI with a custom dark theme named `emerson.run` (black base, blue primary `#0068ff`). Always use DaisyUI semantic class names (`btn`, `modal`, `badge`, etc.) before reaching for raw Tailwind. Dark mode uses the `selector` strategy.
+Tailwind plus DaisyUI-style class names (`btn`, `modal`, `badge`, etc.) that are hand-written in `src/index.css`: DaisyUI itself is not installed, so a DaisyUI class that isn't defined there does nothing. Use those classes before reaching for raw Tailwind. Dark mode uses the `selector` strategy.
 
 ### Deployment
 
