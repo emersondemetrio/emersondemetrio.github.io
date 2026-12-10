@@ -8,7 +8,10 @@ export type FontId = "bold" | "tall" | "script" | "mono" | "serif";
 export type CaseId = "as-typed" | "upper" | "lower" | "title" | "alternate";
 export type AnimationId = "none" | "shake" | "pulse" | "rainbow" | "scroll" | "flash";
 
+export type Mode = "text" | "image";
+
 export type EmojiOptions = {
+  mode: Mode;
   text: string;
   font: FontId;
   color: string;
@@ -103,12 +106,30 @@ export const ANIMATIONS: {
   { id: "scroll", label: "Scroll", frames: 40, delay: 50 },
 ];
 
+// What a first visit shows: a scrolling "SHIP IT!" in tall white caps.
 export const DEFAULT_OPTIONS: EmojiOptions = {
-  text: "ship\nit",
-  font: "bold",
-  color: "#ff3b30",
+  mode: "text",
+  text: "ship it!",
+  font: "tall",
+  color: "#ffffff",
   background: "none",
-  animation: "none",
+  animation: "scroll",
+  outline: false,
+  textCase: "upper",
+  bold: false,
+  italic: false,
+  shadow: true,
+  stack: false,
+  speed: 0.75,
+};
+
+// A shared link that leaves a setting out means "off" (links made before a
+// setting existed), so only a link with no settings at all gets the defaults.
+export const OFF_OPTIONS: Pick<
+  EmojiOptions,
+  "mode" | "outline" | "textCase" | "bold" | "italic" | "shadow" | "stack" | "speed"
+> = {
+  mode: "text",
   outline: false,
   textCase: "as-typed",
   bold: false,
@@ -116,6 +137,17 @@ export const DEFAULT_OPTIONS: EmojiOptions = {
   shadow: false,
   stack: false,
   speed: 1,
+};
+
+/** An uploaded picture and how it is cropped into the square. */
+export type ImageLayer = {
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  fit: "cover" | "contain"; // fill the square (cropping) or show it all
+  zoom: number; // 1 = as fitted
+  x: number; // pan, in emoji pixels (0-128 scale)
+  y: number;
 };
 
 export const SPEED = { min: 0.25, max: 3, step: 0.25 };
@@ -180,6 +212,116 @@ const roundRect = (ctx: CanvasRenderingContext2D, r: number) => {
   ctx.closePath();
 };
 
+// Reusable off-screen canvases for the image effects (one set per size).
+const scratchPool = new Map<string, HTMLCanvasElement>();
+const scratch = (name: string, w: number, h: number) => {
+  const key = `${name}:${w}x${h}`;
+  let c = scratchPool.get(key);
+  if (!c) {
+    c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    scratchPool.set(key, c);
+  }
+  const ctx = c.getContext("2d")!;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.filter = "none";
+  ctx.clearRect(0, 0, w, h);
+  return { canvas: c, ctx };
+};
+
+/** Same shape in one flat color: used for the sticker outline and shadow. */
+const silhouette = (name: string, from: HTMLCanvasElement, color: string) => {
+  const { canvas, ctx } = scratch(name, from.width, from.height);
+  ctx.drawImage(from, 0, 0);
+  ctx.globalCompositeOperation = "source-in";
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas;
+};
+
+/** Moves and scales for shake and pulse, around the center of the square. */
+const animate = (ctx: CanvasRenderingContext2D, o: EmojiOptions, t: number) => {
+  ctx.translate(SIZE / 2, SIZE / 2);
+  if (o.animation === "shake") {
+    const a = t * Math.PI * 2;
+    ctx.translate(Math.sin(a * 2) * 3, Math.cos(a * 3) * 2);
+    ctx.rotate(Math.sin(a) * 0.08);
+  }
+  if (o.animation === "pulse") {
+    const s = 1 + 0.14 * (0.5 - 0.5 * Math.cos(t * Math.PI * 2));
+    ctx.scale(s, s);
+  }
+};
+
+const drawImageFrame = (
+  ctx: CanvasRenderingContext2D,
+  o: EmojiOptions,
+  img: ImageLayer,
+  frame: number,
+  t: number,
+  scale: number,
+) => {
+  const W = ctx.canvas.width;
+  const H = ctx.canvas.height;
+
+  // Leave room for whatever grows past the square.
+  let box = SIZE;
+  if (o.animation === "pulse") box *= 0.86;
+  if (o.animation === "shake") box *= 0.92;
+  if (o.outline) box *= 0.9;
+  if (o.shadow) box *= 0.95;
+  const k = box / SIZE;
+
+  // 1. The cropped picture, moved by the animation.
+  const layer = scratch("layer", W, H);
+  const l = layer.ctx;
+  // save/restore: a clip survives setTransform, so without this every frame
+  // would clip inside the last one and the picture would shrink away.
+  l.save();
+  l.setTransform(scale, 0, 0, scale, 0, 0);
+  animate(l, o, t);
+  if (o.animation === "scroll") {
+    // from just off the right edge to just off the left edge
+    l.translate(SIZE / 2 + box / 2 - t * (SIZE + box), 0);
+  }
+  l.beginPath();
+  l.rect(-box / 2, -box / 2, box, box);
+  l.clip();
+  const fitScale = img.fit === "cover"
+    ? Math.max(SIZE / img.width, SIZE / img.height)
+    : Math.min(SIZE / img.width, SIZE / img.height);
+  const s = fitScale * img.zoom * k;
+  const dw = img.width * s;
+  const dh = img.height * s;
+  if (o.animation === "rainbow") l.filter = `hue-rotate(${Math.round(t * 360)}deg) saturate(1.6)`;
+  if (o.animation === "flash" && frame % 2 === 1) l.filter = "invert(1)";
+  l.imageSmoothingQuality = "high";
+  l.drawImage(img.source, -dw / 2 + img.x * k, -dh / 2 + img.y * k, dw, dh);
+  l.restore();
+
+  // 2. Sticker outline: the shape, in one color, nudged in every direction.
+  const comp = scratch("comp", W, H);
+  if (o.outline) {
+    const sil = silhouette("outline", layer.canvas, o.color);
+    const r = 3 * scale;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      comp.ctx.drawImage(sil, Math.cos(a) * r, Math.sin(a) * r);
+    }
+  }
+  comp.ctx.drawImage(layer.canvas, 0, 0);
+
+  // 3. Hard shadow under everything, then the result.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (o.shadow) {
+    const off = 4 * scale;
+    ctx.drawImage(silhouette("shadow", comp.canvas, "#111111"), off, off);
+  }
+  ctx.drawImage(comp.canvas, 0, 0);
+};
+
 /**
  * Draws one frame. `frame` goes from 0 to frames - 1 of the chosen animation.
  */
@@ -188,6 +330,7 @@ export const drawFrame = (
   o: EmojiOptions,
   frame: number,
   scale = 1, // draw at a higher resolution for crisp on-screen previews
+  image: ImageLayer | null = null,
 ) => {
   const anim = getAnimation(o.animation);
   const t = anim.frames > 1 ? frame / anim.frames : 0; // 0..1, loops cleanly
@@ -201,6 +344,11 @@ export const drawFrame = (
     ctx.fillStyle = o.background;
     roundRect(ctx, 22);
     ctx.fill();
+  }
+
+  if (o.mode === "image") {
+    if (image) drawImageFrame(ctx, o, image, frame, t, scale);
+    return;
   }
 
   const shown = transformText(o);
@@ -233,17 +381,7 @@ export const drawFrame = (
   ctx.textBaseline = "alphabetic";
   ctx.lineJoin = "round";
 
-  // Animation transform
-  ctx.translate(SIZE / 2, SIZE / 2);
-  if (o.animation === "shake") {
-    const a = t * Math.PI * 2;
-    ctx.translate(Math.sin(a * 2) * 3, Math.cos(a * 3) * 2);
-    ctx.rotate(Math.sin(a) * 0.08);
-  }
-  if (o.animation === "pulse") {
-    const s = 1 + 0.14 * (0.5 - 0.5 * Math.cos(t * Math.PI * 2));
-    ctx.scale(s, s);
-  }
+  animate(ctx, o, t);
 
   let fill = o.color;
   if (o.animation === "rainbow") fill = `hsl(${Math.round(t * 360)}, 95%, 55%)`;
