@@ -1,203 +1,344 @@
-import "./remove-background.css";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "react-toastify";
 import { Page } from "@/components/page/page";
-import { useRemoveBackground } from "@/hooks/use-remove-background/use-remove-background";
-import { Loading } from "@/components/loading/loading";
-import { useState } from "react";
+import { githubBaseUrl } from "@/constants";
 import { randomUUID } from "@/utils/utils";
-import { Dropzone } from "./dropzone";
-import ImagePreviewModal from "./image-viewer";
+import { removeSolidBackground, WAND_DEFAULT_STRENGTH } from "@/utils/magic-wand";
 
-type ItemStatus = "processing" | "done" | "error";
+// Big photos are scaled down once when loaded: plenty for a cutout, and the
+// magic wand stays fast while you drag the Strength slider.
+const MAX_PX = 2048;
 
-type ProcessingItem = {
+type Item = {
   id: string;
-  file: File;
-  originalUrl: string;
-  status: ItemStatus;
-  resultUrl?: string;
-  downloadName?: string;
-  error?: string;
+  name: string; // file name without extension
+  source: HTMLCanvasElement | ImageBitmap;
+  width: number;
+  height: number;
+  strength: number;
 };
 
-const errorDetail = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+type Backdrop = "checker" | "white" | "black";
 
-type ImageCardProps = {
-  item: ProcessingItem;
-  onPreview: () => void;
-  onRetry: () => void;
+const BACKDROPS: { id: Backdrop; label: string }[] = [
+  { id: "checker", label: "Checker" },
+  { id: "white", label: "White" },
+  { id: "black", label: "Black" },
+];
+
+const CHECKER = {
+  backgroundColor: "#2a2722",
+  backgroundImage:
+    "linear-gradient(45deg,#36322b 25%,transparent 25%,transparent 75%,#36322b 75%),linear-gradient(45deg,#36322b 25%,transparent 25%,transparent 75%,#36322b 75%)",
+  backgroundSize: "20px 20px",
+  backgroundPosition: "0 0,10px 10px",
 };
 
-const ImageCard = ({ item, onPreview, onRetry }: ImageCardProps) => {
-  const isDone = item.status === "done";
+const backdropStyle = (b: Backdrop): React.CSSProperties =>
+  b === "checker" ? CHECKER : { background: b === "white" ? "#ffffff" : "#111111" };
+
+const loadImage = async (file: File): Promise<Item> => {
+  const bitmap = await createImageBitmap(file);
+  const name = file.name.replace(/\.[^.]+$/, "") || "image";
+  const k = Math.min(1, MAX_PX / Math.max(bitmap.width, bitmap.height));
+  let source: Item["source"] = bitmap;
+  if (k < 1) {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * k);
+    canvas.height = Math.round(bitmap.height * k);
+    const ctx = canvas.getContext("2d")!;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    source = canvas;
+  }
+  return {
+    id: randomUUID(),
+    name,
+    source,
+    width: source.width,
+    height: source.height,
+    strength: WAND_DEFAULT_STRENGTH,
+  };
+};
+
+const toPngBlob = (canvas: HTMLCanvasElement) =>
+  new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("PNG export failed"))), "image/png")
+  );
+
+const downloadBlob = (blob: Blob, fileName: string) => {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+const imageFiles = (files: FileList | File[] | null | undefined) =>
+  [...(files ?? [])].filter((f) => f.type.startsWith("image/"));
+
+const FilePicker = ({ onFiles, big }: { onFiles: (files: File[]) => void; big: boolean }) => {
+  const [over, setOver] = useState(false);
+  return (
+    <label
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        onFiles(imageFiles(e.dataTransfer.files));
+      }}
+      className={`flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed text-center transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-[var(--mx-accent)] ${
+        big ? "px-6 py-16" : "px-4 py-5"
+      } ${over ? "border-[var(--mx-accent)] bg-[var(--mx-accent)]/10" : "border-[var(--mx-line)]"}`}
+    >
+      <span className={`font-semibold ${big ? "text-xl" : ""}`}>
+        {big ? "Drop images here" : "Add more images"}
+      </span>
+      <span className="text-sm text-[var(--mx-muted)]">
+        or click to choose, or paste (Ctrl/Cmd + V)
+      </span>
+      <input
+        type="file"
+        accept="image/*"
+        multiple
+        className="sr-only"
+        onChange={(e) => {
+          onFiles(imageFiles(e.target.files));
+          e.target.value = "";
+        }}
+      />
+    </label>
+  );
+};
+
+const ImageCard = ({ item, backdrop, onStrength, onRemove, register }: {
+  item: Item;
+  backdrop: Backdrop;
+  onStrength: (value: number) => void;
+  onRemove: () => void;
+  register: (id: string, canvas: HTMLCanvasElement | null) => void;
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [comparing, setComparing] = useState(false);
+  const strength = useDeferredValue(item.strength); // keeps the slider smooth
+
+  const cutout = useMemo(
+    () => removeSolidBackground(item.source, item.width, item.height, strength),
+    [item.source, item.width, item.height, strength],
+  );
+
+  useEffect(() => {
+    register(item.id, cutout);
+    return () => register(item.id, null);
+  }, [item.id, cutout, register]);
+
+  useEffect(() => {
+    const ctx = canvasRef.current?.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, item.width, item.height);
+    ctx.drawImage(comparing ? item.source : cutout, 0, 0);
+  }, [cutout, comparing, item]);
+
+  const download = async () => {
+    try {
+      downloadBlob(await toPngBlob(cutout), `${item.name}-no-bg.png`);
+    } catch {
+      toast.error("Couldn't save the PNG");
+    }
+  };
+
+  const hold = {
+    onPointerDown: () => setComparing(true),
+    onPointerUp: () => setComparing(false),
+    onPointerLeave: () => setComparing(false),
+    onPointerCancel: () => setComparing(false),
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === " " || e.key === "Enter") setComparing(true);
+    },
+    onKeyUp: () => setComparing(false),
+  };
 
   return (
-    <div className="rb-card">
-      <button
-        type="button"
-        className="rb-thumb rb-checkerboard"
-        onClick={isDone ? onPreview : undefined}
-        disabled={!isDone}
-      >
-        <img
-          src={isDone ? item.resultUrl : item.originalUrl}
-          alt={item.file.name}
-          className={`rb-thumb-img${item.status === "processing" ? " is-dimmed" : ""}`}
+    <article className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--mx-line)] text-left">
+      <div className="relative flex aspect-square items-center justify-center p-3" style={backdropStyle(backdrop)}>
+        <canvas
+          ref={canvasRef}
+          width={item.width}
+          height={item.height}
+          role="img"
+          aria-label={comparing ? `${item.name}, original` : `${item.name}, background removed`}
+          className="max-h-full max-w-full object-contain"
         />
-        {item.status === "processing" && (
-          <div className="rb-thumb-overlay">
-            <Loading />
-          </div>
+        {comparing && (
+          <span className="absolute left-3 top-3 rounded-full bg-black/70 px-2 py-0.5 text-xs font-semibold text-white">
+            Original
+          </span>
         )}
-        {item.status === "error" && (
-          <div className="rb-thumb-overlay rb-thumb-overlay-error">⚠️</div>
-        )}
-      </button>
-      <div className="rb-card-body">
-        <p className="rb-card-name" title={item.file.name}>
-          {item.file.name}
-        </p>
-        {item.status === "processing" && (
-          <span className="rb-status rb-status-processing">Removing background…</span>
-        )}
-        {isDone && (
-          <div className="rb-card-actions">
-            <a
-              href={item.resultUrl}
-              download={item.downloadName}
-              className="btn btn-primary btn-sm"
-            >
-              Download
-            </a>
-            <button type="button" className="btn btn-outline btn-sm" onClick={onPreview}>
-              View
-            </button>
-          </div>
-        )}
-        {item.status === "error" && (
-          <div className="rb-card-error">
-            <span className="rb-status rb-status-error">Couldn't remove the background</span>
-            <button type="button" className="btn btn-outline btn-sm" onClick={onRetry}>
-              Try again
-            </button>
-            {item.error && (
-              <details className="rb-error-details">
-                <summary>Details</summary>
-                {item.error}
-              </details>
-            )}
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remove ${item.name}`}
+          title="Remove"
+          className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--mx-accent)]"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
       </div>
-    </div>
+
+      <div className="flex flex-col gap-3 p-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
+          <p className="truncate font-semibold" title={item.name}>{item.name}</p>
+          <span className="text-xs text-[var(--mx-muted)] tabular-nums">{item.width}×{item.height}</span>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between">
+            <label htmlFor={`strength-${item.id}`} className="text-sm font-semibold text-[var(--mx-muted)]">
+              Strength
+            </label>
+            <span className="font-mono text-sm tabular-nums">{item.strength}</span>
+          </div>
+          <input
+            id={`strength-${item.id}`}
+            type="range"
+            min={0}
+            max={100}
+            value={item.strength}
+            onChange={(e) => onStrength(Number(e.target.value))}
+            className="h-11 w-full cursor-pointer accent-[var(--mx-accent)]"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className="btn btn-primary min-h-[44px] whitespace-nowrap" onClick={download}>
+            Download PNG
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline min-h-[44px] whitespace-nowrap select-none touch-none"
+            title="Hold to see the original"
+            {...hold}
+          >
+            Compare
+          </button>
+        </div>
+        <p className="-mt-1 text-xs text-[var(--mx-muted)]">Hold Compare to see the original.</p>
+      </div>
+    </article>
   );
 };
 
 export const RemoveBackground = () => {
-  const { removeBackground, isLoading, progress } = useRemoveBackground();
-  const [items, setItems] = useState<ProcessingItem[]>([]);
-  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [items, setItems] = useState<Item[]>([]);
+  const [backdrop, setBackdrop] = useState<Backdrop>("checker");
+  const cutouts = useRef(new Map<string, HTMLCanvasElement>());
 
-  const updateItem = (id: string, patch: Partial<ProcessingItem>) => {
-    setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-  };
+  const register = useCallback((id: string, canvas: HTMLCanvasElement | null) => {
+    if (canvas) cutouts.current.set(id, canvas);
+    else cutouts.current.delete(id);
+  }, []);
 
-  const processItem = async (item: ProcessingItem, forceRetry = false) => {
-    try {
-      const result = await removeBackground({ file: item.file, forceRetry });
+  const addFiles = useCallback(async (files: File[]) => {
+    if (!files.length) return;
+    const loaded = await Promise.allSettled(files.map(loadImage));
+    const ok = loaded.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    const failed = loaded.length - ok.length;
+    if (failed) toast.error(`Couldn't read ${failed} file${failed > 1 ? "s" : ""}. Try PNG, JPG or WebP.`);
+    setItems((prev) => [...ok, ...prev]);
+  }, []);
 
-      if (!result) return;
+  // Paste images from anywhere on the page (works on mobile too).
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const files = imageFiles(e.clipboardData?.files);
+      if (!files.length) return;
+      e.preventDefault();
+      addFiles(files);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [addFiles]);
 
-      updateItem(item.id, {
-        status: "done",
-        resultUrl: result.url,
-        downloadName: result.name,
-        error: undefined,
-      });
-    } catch (error) {
-      updateItem(item.id, { status: "error", error: errorDetail(error) });
+  const setStrength = (id: string, strength: number) =>
+    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, strength } : it)));
+
+  const downloadAll = async () => {
+    for (const item of items) {
+      const canvas = cutouts.current.get(item.id);
+      if (!canvas) continue;
+      downloadBlob(await toPngBlob(canvas), `${item.name}-no-bg.png`);
+      await new Promise((r) => setTimeout(r, 250)); // browsers block rapid-fire downloads
     }
   };
-
-  const addFiles = async (files: FileList | File[]) => {
-    const newItems: ProcessingItem[] = Array.from(files).map((file) => ({
-      id: randomUUID(),
-      file,
-      originalUrl: URL.createObjectURL(file),
-      status: "processing",
-    }));
-
-    if (!newItems.length) return;
-
-    setItems((prev) => [...newItems, ...prev]);
-
-    for (const item of newItems) {
-      await processItem(item);
-    }
-  };
-
-  const retryItem = (id: string) => {
-    const item = items.find((it) => it.id === id);
-
-    if (!item) return;
-
-    updateItem(id, { status: "processing", error: undefined });
-    processItem({ ...item, status: "processing" }, true);
-  };
-
-  const handlePaste = async (event: React.ClipboardEvent) => {
-    const clipboardItems = event.clipboardData?.items;
-
-    if (!clipboardItems) return;
-
-    const files = Array.from(clipboardItems)
-      .filter((item) => item.kind === "file")
-      .map((item) => item.getAsFile())
-      .filter((file): file is File => file !== null);
-
-    if (files.length) await addFiles(files);
-  };
-
-  const previewItem = items.find((item) => item.id === previewId && item.status === "done");
-  const isDownloadingModel = isLoading && progress?.toLowerCase().includes("download");
 
   return (
     <Page
-      onPaste={handlePaste}
       name="Remove Background"
-      description="Drop an image, paste one, or choose a file — everything happens in your browser."
+      description="Plain backgrounds out in one click. No AI, no uploads: it all runs in your browser."
+      repo={`${githubBaseUrl}/pages/remove-background/remove-background.tsx`}
     >
-      <div className="rb-page">
-        <Dropzone onFiles={addFiles} />
-        {isDownloadingModel && (
-          <div className="rb-model-status">
-            <Loading />
-            <span>Setting up the model, this only happens once — {progress}</span>
-          </div>
+      <div className="flex w-full max-w-5xl flex-col gap-6">
+        <FilePicker onFiles={addFiles} big={items.length === 0} />
+
+        {items.length === 0 && (
+          <p className="text-sm text-[var(--mx-muted)]">
+            Works best on product photos, studio shots and screenshots with a plain background. It erases the
+            background color from the edges inward, so white parts inside the subject stay.
+          </p>
         )}
-        {items.length === 0 ? (
-          <div className="rb-empty">No images yet — drop one above to get started.</div>
-        ) : (
-          <div className="rb-grid">
-            {items.map((item) => (
-              <ImageCard
-                key={item.id}
-                item={item}
-                onPreview={() => setPreviewId(item.id)}
-                onRetry={() => retryItem(item.id)}
-              />
-            ))}
-          </div>
+
+        {items.length > 0 && (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Preview background">
+                <span className="text-sm font-semibold text-[var(--mx-muted)]">Preview on</span>
+                {BACKDROPS.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    aria-pressed={backdrop === b.id}
+                    onClick={() => setBackdrop(b.id)}
+                    className={`btn btn-outline min-h-[44px] ${backdrop === b.id ? "btn-accent" : ""}`}
+                  >
+                    {b.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {items.length > 1 && (
+                  <button type="button" className="btn btn-primary min-h-[44px]" onClick={downloadAll}>
+                    Download all ({items.length})
+                  </button>
+                )}
+                <button type="button" className="btn btn-outline min-h-[44px]" onClick={() => setItems([])}>
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))]">
+              {items.map((item) => (
+                <ImageCard
+                  key={item.id}
+                  item={item}
+                  backdrop={backdrop}
+                  register={register}
+                  onStrength={(v) => setStrength(item.id, v)}
+                  onRemove={() => setItems((prev) => prev.filter((it) => it.id !== item.id))}
+                />
+              ))}
+            </div>
+          </>
         )}
       </div>
-      {previewItem?.resultUrl && (
-        <ImagePreviewModal
-          src={previewItem.resultUrl}
-          alt={previewItem.file.name}
-          download={previewItem.downloadName ?? previewItem.file.name}
-          onClose={() => setPreviewId(null)}
-        />
-      )}
     </Page>
   );
 };

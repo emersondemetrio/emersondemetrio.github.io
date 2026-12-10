@@ -31,7 +31,7 @@ import {
   transformText,
 } from "./render";
 import { exportEmoji } from "./export";
-import { removeSolidBackground, WAND_DEFAULT_STRENGTH } from "./wand";
+import { cropToContent, removeSolidBackground, WAND_DEFAULT_STRENGTH } from "@/utils/magic-wand";
 
 const PREVIEW_SCALE = 2;
 const MAX_TEXT = 40;
@@ -105,9 +105,10 @@ const useEmojiOptions = () => {
 };
 
 type Picture = Pick<ImageLayer, "source" | "width" | "height"> & { name: string };
-type Crop = Pick<ImageLayer, "fit" | "zoom" | "x" | "y">;
+type Crop = Pick<ImageLayer, "fit" | "zoom" | "x" | "y" | "rotation">;
 
-const DEFAULT_CROP: Crop = { fit: "cover", zoom: 1, x: 0, y: 0 };
+const DEFAULT_CROP: Crop = { fit: "cover", zoom: 1, x: 0, y: 0, rotation: 0 };
+const ROTATIONS = [-45, 0, 45, 90];
 const MAX_SOURCE_PX = 1024; // big photos are shrunk once, so every frame draws fast
 const ZOOM = { min: 0.5, max: 4, step: 0.05 };
 
@@ -297,13 +298,15 @@ export const EmojiMaker = () => {
   // turned off or re-tuned at any time.
   const [wand, setWand] = useState({ on: false, strength: WAND_DEFAULT_STRENGTH });
   const wandStrength = useDeferredValue(wand.strength); // keeps the slider smooth
-  const cutout = useMemo(
-    () =>
-      picture && wand.on
-        ? { ...picture, source: removeSolidBackground(picture.source, picture.width, picture.height, wandStrength) }
-        : picture,
-    [picture, wand.on, wandStrength],
-  );
+  // The cutout is trimmed to the subject, so it fills the emoji instead of
+  // sitting small in the middle of the original photo's empty space.
+  const cutout = useMemo(() => {
+    if (!picture || !wand.on) return picture;
+    const trimmed = cropToContent(
+      removeSolidBackground(picture.source, picture.width, picture.height, wandStrength),
+    );
+    return { ...picture, source: trimmed, width: trimmed.width, height: trimmed.height };
+  }, [picture, wand.on, wandStrength]);
   const drag = useRef<{ x: number; y: number } | null>(null);
 
   const isImage = options.mode === "image";
@@ -497,7 +500,11 @@ export const EmojiMaker = () => {
                     <div className="flex flex-wrap items-center gap-2">
                       <Pill
                         active={wand.on}
-                        onClick={() => setWand((w) => ({ ...w, on: !w.on }))}
+                        onClick={() => {
+                          // Show the whole subject when cutting out; back to Fill when undone.
+                          setCrop({ ...DEFAULT_CROP, fit: wand.on ? "cover" : "contain" });
+                          setWand((w) => ({ ...w, on: !w.on }));
+                        }}
                         title="Erase the background that touches the edges"
                       >
                         Remove background
@@ -562,6 +569,28 @@ export const EmojiMaker = () => {
                     className="w-full h-11 cursor-pointer accent-[var(--mx-accent)]"
                   />
                   <p className="text-sm text-[var(--mx-muted)]">Drag the preview to move the picture around.</p>
+                  <div className="flex items-center justify-between gap-3 mt-1">
+                    <label htmlFor="emoji-rotate" className="text-sm font-semibold text-[var(--mx-muted)]">Rotate</label>
+                    <span className="text-sm font-mono tabular-nums">{crop.rotation}°</span>
+                  </div>
+                  <input
+                    id="emoji-rotate"
+                    type="range"
+                    min={-180}
+                    max={180}
+                    step={5}
+                    value={crop.rotation}
+                    onChange={(e) => setCrop((c) => ({ ...c, rotation: Number(e.target.value) }))}
+                    className="w-full h-11 cursor-pointer accent-[var(--mx-accent)]"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    {ROTATIONS.map((r) => (
+                      <Pill key={r} active={crop.rotation === r} onClick={() => setCrop((c) => ({ ...c, rotation: r }))}>
+                        {r}°
+                      </Pill>
+                    ))}
+                  </div>
+                  <p className="text-sm text-[var(--mx-muted)]">Long things (a guitar, a pen) look bigger at 45°, corner to corner.</p>
                 </div>
               )}
 
