@@ -201,7 +201,7 @@ export const launches: Launch[] = [
   {
     title: "Shoegaze",
     description: "Every shoegaze song I ever loved, in one place. Flip through the records, hit play.",
-    tech: "Plain HTML, CSS and JS",
+    tech: "Svelte",
     link: "https://emerson.run/shoegaze/",
     cover: "shoegaze",
   },
