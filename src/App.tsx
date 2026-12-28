@@ -45,7 +45,7 @@ export const App = () => (
     <ThemeProvider>
       <div className="grid min-h-[100dvh] grid-rows-[auto_1fr_auto]">
         <Navbar />
-        <main>
+        <main className="min-w-0">
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/about" element={<Resume />} />

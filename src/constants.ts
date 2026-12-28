@@ -1,4 +1,4 @@
-import { CurrencyProvider, Lab, Link, Repo } from "./types";
+import { CurrencyProvider, Lab, Launch, Link, Repo } from "./types";
 import {
   FaInstagram,
   FaEnvelope,
@@ -196,64 +196,89 @@ export const MAX_CURRENCY_CONVERT = 5_000_000;
 export const githubBaseUrl =
   "https://github.com/emersondemetrio/emersondemetrio.github.io/blob/main/src";
 
+// Newest first. Shown in the carousel at the top of the home page.
+export const launches: Launch[] = [
+  {
+    title: "Shoegaze",
+    description: "Every shoegaze song I ever loved, in one place. Flip through the records, hit play.",
+    tech: "Svelte",
+    link: "https://emerson.run/shoegaze/",
+    cover: "shoegaze",
+  },
+  {
+    title: "Back to IT",
+    description: "For people who studied IT once and stopped. 168 days, one task a day.",
+    tech: "Plain HTML, EN / PT",
+    link: "https://emerson.run/it-newcomer/",
+    cover: "back-to-it",
+  },
+  {
+    title: "Python course",
+    description: "Free, for people who never programmed. Starts at files and folders, ends with a real app.",
+    tech: "MkDocs, EN / PT",
+    link: "https://emerson.run/python-course/",
+    cover: "python",
+  },
+];
+
 export const experiments: Lab[] = [
   {
     title: "Remove Background",
-    description: "Remove plain backgrounds from images 🖼️",
+    description: "Erases plain backgrounds from images, in the browser.",
     link: "#/labs/background",
     repo: `${githubBaseUrl}/pages/remove-background/remove-background.tsx`,
   },
   {
     title: "Canvas Game",
-    description: "Simple game using canvas 🪨✂️📜",
+    description: "Rock, paper and scissors bouncing around a canvas until one wins.",
     link: "#/labs/game",
     repo: `${githubBaseUrl}/pages/canvas-game/canvas-game.tsx`,
   },
   {
     title: "Weather App",
-    description: "Weather App 🌦️",
+    description: "Time and weather in the cities I check the most.",
     link: "#/labs/weather",
     repo: `${githubBaseUrl}/pages/weather-app/weather-app.tsx`,
   },
   {
     title: "Code Pens",
-    description: "Code Pens 🖊 ️",
+    description: "Two text tools: Slack alphabet emoji and URL to JSON.",
     link: "#/labs/code-pen",
     repo: `${githubBaseUrl}/pages/code-pen/code-pen.tsx`,
   },
   {
     title: "Countdown",
-    description: "Countdown ⏳",
+    description: "Pick a date, name it, share the link.",
     link: "#/labs/countdown",
     repo: `${githubBaseUrl}/pages/countdown/countdown.tsx`,
   },
   {
     title: "Camera",
-    description: "Camera 📷",
+    description: "Your webcam with flip, zoom and capture.",
     link: "#/labs/camera",
     repo: `${githubBaseUrl}/pages/camera/camera.tsx`,
   },
   {
     title: "Pasteable",
-    description: "Create an image from your clipboard 🖼️",
+    description: "Paste an image from your clipboard and download it.",
     link: "#/labs/paste",
     repo: `${githubBaseUrl}/pages/pasteable/pasteable.tsx`,
   },
   {
-    title: "Audio FX Studio",
-    description: "Professional audio effects processing 🎵",
+    title: "Audio FX",
+    description: "Guitar-pedal style effects for your audio files. Tone.js and FFmpeg.",
     link: "#/labs/audio-fx",
     repo: `${githubBaseUrl}/pages/audio-fx/audio-fx.tsx`,
   },
   {
-    title: "Generate White Noise",
-    description: "Generate white noise 🔊",
+    title: "White Noise",
+    description: "Rain-like noise from the Web Audio API.",
     link: "#/labs/white-noise",
     repo: `${githubBaseUrl}/pages/white-noise/white-noise.tsx`,
   },
   {
     title: "Emoji Maker",
-    description: "Text to Slack emoji, PNG or animated GIF 🎉",
+    description: "Text to Slack emoji, as PNG or animated GIF.",
     link: "#/labs/emoji",
     repo: `${githubBaseUrl}/pages/emoji-maker/emoji-maker.tsx`,
   },

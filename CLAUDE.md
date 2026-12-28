@@ -30,7 +30,7 @@ CSS must be compiled separately from Vite. When adding new Tailwind classes, run
 
 | Route | Page |
 |---|---|
-| `/` | Home — terminal-style links + labs index |
+| `/` | Home: latest launches carousel, links, labs index |
 | `/about`, `/resume` | Resume |
 | `/blog` | Blog — paginated tweets from `src/store/t.json` |
 | `/dev` | DevDaily |
@@ -60,6 +60,10 @@ Old routes redirect to `/labs/*` equivalents via `Navigate`.
 1. Scaffold: `npm run cli:new:page <name>`
 2. Add a route in `src/App.tsx`
 3. Add an entry to the `experiments` array in `src/constants.ts`
+
+### Adding a launch to the home carousel
+
+Add an entry to the top of `launches` in `src/constants.ts`, and a cover for it in `src/components/latest/` (`LaunchCover` type, markup in `latest.tsx`, styles in `latest.css`).
 
 ### FFmpeg / audio pages
 

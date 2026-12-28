@@ -45,6 +45,16 @@ export type Lab = {
   repo: string;
 };
 
+export type LaunchCover = "shoegaze" | "back-to-it" | "python";
+
+export type Launch = {
+  title: string;
+  description: string;
+  tech: string;
+  link: string;
+  cover: LaunchCover;
+};
+
 export const TargetCurrencies = ["EUR", "USD", "GBP", "BRL"];
 
 export type BaseCurrency = "BRL" | "USD" | "EUR" | "GBP" | "CAD";
