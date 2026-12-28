@@ -281,7 +281,7 @@ export const CanvasGame = () => {
             <span className="cg-label">sec</span>
           </div>
           <div className="cg-field">
-            <span className="cg-label">Elements — {numberOfElements}</span>
+            <span className="cg-label">Elements: {numberOfElements}</span>
             <input
               disabled={gameStarted}
               min={5}

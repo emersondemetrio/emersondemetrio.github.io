@@ -4,8 +4,8 @@
     "headline": "Senior Product & AI Engineer · Tech Lead",
     "location": "Florianópolis, Brazil · Remote",
     "summary": [
-      "Senior Full-Stack Engineer with twelve years across LATAM, Europe, and the US, working at the intersection of product, business, and engineering. Core stack: TypeScript, Node.js, React, Python and AWS, with the last few years focused on production AI and agentic systems.",
-      "I own problems from architecture to production. I treat engineering as a product problem first. I evaluate what's worth building, own it end to end, and think in systems. Code quality and catching issues early are how I work."
+      "Product and AI engineer. Twelve years building software for companies in Latin America, Europe and the US. I mostly work with TypeScript, Node.js, React, Python and AWS, and for the last few years with LLM features and agents in production.",
+      "I take things from architecture to production. Before building something, I check that it's worth building. I care about code quality and catching bugs early."
     ],
     "links": [
       { "label": "LinkedIn", "url": "https://linkedin.com/in/emersondemetrio" },
@@ -20,7 +20,7 @@
       "url": "https://arist.com",
       "period": "Mar 2026 – Present",
       "location": "New York, US · Remote",
-      "summary": "Led frontend architecture for the Diagnostic agent: interaction design, conversation flow, CopilotKit integration into a Vue.js/Rails app, cross-framework architecture, and bundle optimization. Contributed to system prompt design, agentic definitions, and agent improvements alongside the backend team (Rails); work spans sync features and async background jobs (Sidekiq).",
+      "summary": "Led frontend architecture for the Diagnostic agent: interaction design, conversation flow, running CopilotKit (React) inside a Vue.js/Rails app, and bundle size. Also worked on system prompts and agent definitions with the backend team, on sync features and background jobs (Sidekiq).",
       "highlights": [
         "Part of the team building the agentic engineering pipeline: ticket triage, scoping, implementation, self-review, agent-review, and deploy",
         "Built skills for code review, deploy pipeline automation, and work reporting"
@@ -33,11 +33,11 @@
       "url": "https://withhoneybee.com",
       "period": "Nov 2025 – Present",
       "location": "San Francisco, US · Remote",
-      "summary": "Sole developer of the entire back-office and CRM platform for matchmakers. Owned the full stack end to end.",
+      "summary": "The only developer on the back office and CRM for matchmakers, from database to UI.",
       "highlights": [
-        "Designed and shipped the AI subsystem from scratch: multi-provider LLM gateway, per-feature model routing, usage logging, and a control framework for AI settings per matchmaker profile",
-        "Production AI features across text (bio generation, document summarization), audio (transcription + sentiment analysis), video analysis, and web scraping for profile enrichment",
-        "Integrated Rekognition for face detection and photo orientation correction (Lambda triggered on S3 upload), plus a local OpenCV equivalent with Haar cascades and weighted confidence scoring across all 4 rotations",
+        "Built the AI layer: multi-provider LLM gateway, model routing per feature, usage logging, and AI settings per matchmaker profile",
+        "AI features in production for text (bio generation, document summarization), audio (transcription + sentiment analysis), video analysis, and web scraping to fill in profiles",
+        "Rekognition for face detection and photo orientation correction (Lambda triggered on S3 upload), plus a local OpenCV equivalent with Haar cascades and weighted confidence scoring across all 4 rotations",
         "Built the data infrastructure: bidirectional sync between a no-code platform and Supabase on AWS ECS, photo/video/document media pipelines, and a full migration to a multi-tenant SaaS with row-level security"
       ],
       "stack": ["Next.js", "Python", "Supabase", "PostgreSQL", "CloudFront", "Rekognition", "Vercel", "LLMs", "OpenCV", "SpeakAI", "AWS"]
@@ -48,12 +48,12 @@
       "url": "https://ae.studio",
       "period": "Jan 2025 – Nov 2025",
       "location": "Los Angeles, US · Remote",
-      "summary": "Worked across multiple client projects as a full-stack engineer and occasional tech lead, building AI-powered products from the ground up in Python and TypeScript.",
+      "summary": "Client projects, building AI products from zero in Python and TypeScript. Full-stack engineer, sometimes tech lead.",
       "highlights": [
         "Financial RAG system over Brazilian Central Bank data: text-embedding-3-small, FAISS, GPT-4o, hybrid retrieval across two indices and a rules-based market-context layer",
         "ML experiments: RandomForest + XGBoost ensemble for loan/investment risk; fine-tuned microsoft/phi-2 with LoRA/PEFT on financial Q&A",
-        "Multimedia AI search pipeline: Whisper transcription, GPT-4o frame captioning, local Ollama/llava path for cost-free iteration",
-        "AI English tutor avatar: Twilio + ElevenLabs for real-time voice and lesson delivery for early readers"
+        "Multimedia AI search pipeline: Whisper transcription, GPT-4o frame captioning, local Ollama/llava setup to iterate for free",
+        "AI English tutor avatar: real-time voice lessons for early readers, with Twilio + ElevenLabs"
       ],
       "stack": ["Python", "TypeScript", "AWS", "OpenAI", "FAISS", "scikit-learn", "XGBoost", "Hugging Face", "PyTorch", "LangChain", "Twilio", "ElevenLabs"]
     },
@@ -63,7 +63,7 @@
       "url": "https://kyte.com",
       "period": "Dec 2021 – Dec 2024",
       "location": "Munich, Germany",
-      "summary": "Senior full-stack engineer across multiple teams at a VC-backed mobility startup. Worked primarily in React Native and Next.js, with recurrent backend contributions (FastAPI, NestJS). Onboarded team members, set up tooling, ran code reviews, and documented patterns adopted across teams.",
+      "summary": "Senior full-stack engineer across multiple teams at a VC-backed mobility startup. Mostly React Native and Next.js, often backend too (FastAPI, NestJS). Onboarded team members, set up tooling, ran code reviews, and documented patterns adopted across teams.",
       "highlights": [
         "Led the Consumer portal: Additional Drivers, Vehicle Condition report (cross-team architecture), Async Checkout, ID/Passport verification",
         "Surfer (driver) app: joined mid-project under a tight timeline; Live Location and Vehicle inspection flow",
@@ -81,7 +81,7 @@
       "highlights": [
         "Led the 1.0 app launch: architecture planning, CI/CD automation, Java API development, AWS integration and store publishing",
         "Led development of the web portal (condoconta.com.br)",
-        "CodePush strategy for over-the-air app updates",
+        "CodePush for over-the-air app updates",
         "Lambda deployment automations; contributed to security checks and quality"
       ],
       "stack": ["AWS", "Java", "Node.js", "TypeScript", "React", "React Native"]
@@ -92,7 +92,7 @@
       "url": "https://salsatechnology.com/company/",
       "period": "Nov 2018 – Jul 2019",
       "location": "Florianópolis, Brazil",
-      "summary": "Led the AngularJS → Angular 2+ migration for a gaming/lottery platform: ramped up on the Java/AngularJS codebase, introduced Angular 2+ to the team, architected the migration path, and kicked off the transition. Also built and integrated Spring MVC APIs with third-party providers.",
+      "summary": "Led the AngularJS → Angular 2+ migration for a gaming/lottery platform: learned the Java/AngularJS codebase, brought Angular 2+ to the team, planned the migration and started it. Also built and integrated Spring MVC APIs with third-party providers.",
       "highlights": [
         "InfoBip integration (back end and front end)",
         "Front-end team lead; introduced Git flow and code review"
@@ -148,12 +148,12 @@
       "kind": "Work",
       "company": "Arist",
       "year": 2026,
-      "description": "AI-powered needs analysis for corporate L&D teams. Replaces manual stakeholder interviews with an automated conversational workflow that interviews every employee by voice or text and generates a research-grade insights report.",
+      "description": "Needs analysis for corporate training teams. Instead of interviewing stakeholders by hand, an agent interviews every employee by voice or text and writes the report.",
       "highlights": [
         "Led frontend architecture for the entire Diagnostic product",
-        "Owned evaluation and integration of CopilotKit into an existing Vue.js/Rails stack, from a Vue adapter to Vite plugin embedding to the native Vue SDK",
+        "Evaluated CopilotKit and fitted it into an existing Vue.js/Rails stack: first a Vue adapter, then a Vite plugin, then the native Vue SDK",
         "Agentic chat interface over Server-Sent Events via the AG-UI protocol, with state snapshots driving the UI",
-        "The LLM (Claude via Anthropic's API) is the only thing that advances the workflow: no next-step button, the agent calls a tool when a phase is done",
+        "Only the LLM (Claude via Anthropic's API) moves the workflow forward. There is no next button: the agent calls a tool when a phase is done",
         "Voice interviews through ElevenLabs, phone provisioning via Twilio, Rails on Falcon for non-blocking LLM concurrency"
       ],
       "achievements": "Deployed at large pharma, retail, med device and energy companies. 350% employee preference over other intake methods, 95% faster insights, 2% of traditional cost.",
@@ -169,7 +169,7 @@
       "kind": "Work",
       "company": "Arist",
       "year": 2026,
-      "description": "Rescued and shipped the Arist mobile app to the App Store and Google Play, taking over from an engineer who hadn't shipped in 6 months, including Sign in with Apple from scratch to pass review.",
+      "description": "Took over the Arist mobile app after 6 months without a release and got it into the App Store and Google Play. Built Sign in with Apple to pass review.",
       "languages": ["TypeScript"],
       "stack": ["Mobile", "iOS", "Android"],
       "links": [
@@ -182,11 +182,11 @@
       "kind": "Work",
       "company": "HoneyBee",
       "year": 2025,
-      "description": "AI-enabled CRM and data processing platform that saves professional matchmakers 10+ hours per week. Built the entire back office from scratch.",
+      "description": "CRM and data processing for professional matchmakers. Saves them 10+ hours a week. I built the whole back office.",
       "highlights": [
-        "Full back-office monorepo from zero in Next.js and Python, including a complete refactor of the monorepo architecture",
+        "Back-office monorepo in Next.js and Python, built from zero and later fully refactored",
         "Ingestion pipeline for gigabytes of profile exports from third-party matchmaking platforms: photos, client records, match histories, large CSVs",
-        "Amazon Rekognition photo processing at scale (rotation, resizing, face detection) with idempotent retries",
+        "Photo processing with Amazon Rekognition (rotation, resizing, face detection) with idempotent retries",
         "SpeakAI transcription and sentiment analysis of screening calls",
         "Async pipeline on AWS Lambda and CloudWatch with per-file webhooks; Supabase for a Dual Publish sync mechanism",
         "Multi-provider LLM gateway with per-feature model routing and usage logging"
@@ -205,11 +205,11 @@
       "kind": "Work",
       "company": "ae.studio",
       "year": 2025,
-      "description": "AI-first school where students finish core academics in 2 hours a day with personalized AI.",
+      "description": "A school where students do their core subjects in 2 hours a day with personalized AI.",
       "highlights": [
         "Built Dream Launcher, an iOS-integrated platform tracking student progress and time across the 2-hour model",
         "Contributed to an AI avatar that teaches kids to read using conversational AI (Twilio + ElevenLabs)",
-        "Contributed to an on-demand educational video generation pipeline driven by prompts and feedback loops"
+        "Contributed to a pipeline that generates educational videos on demand from prompts and feedback"
       ],
       "languages": ["TypeScript", "Python"],
       "stack": ["iOS", "LLMs", "Twilio", "ElevenLabs", "AWS"],
@@ -220,7 +220,7 @@
       "kind": "Work",
       "company": "ae.studio",
       "year": 2025,
-      "description": "Platform and accelerator that launches branded iOS and Android apps for fitness, nutrition and wellness creators. Full-stack feature work and core integrations with LLMs, embeddings and Python tooling.",
+      "description": "Platform and accelerator that launches branded iOS and Android apps for fitness, nutrition and wellness creators. I worked on features across the stack and on the LLM, embeddings and Python integrations.",
       "languages": ["TypeScript", "Python"],
       "stack": ["React Native", "LLMs", "Embeddings", "AWS", "CI/CD"],
       "links": [{ "label": "instillvideo.com", "url": "https://instillvideo.com/en" }]
@@ -230,7 +230,7 @@
       "kind": "Work",
       "company": "ae.studio",
       "year": 2025,
-      "description": "End-to-end RAG over Brazilian Central Bank data: text-embedding-3-small embeddings in FAISS, nearest-neighbor retrieval, GPT-4o synthesis, hybrid retrieval across two indices and a weighted market-context layer (SELIC trend, election cycle, regional risk). Plus RandomForest + XGBoost risk models and a LoRA fine-tune of phi-2.",
+      "description": "RAG over Brazilian Central Bank data: text-embedding-3-small embeddings in FAISS, nearest-neighbor retrieval, GPT-4o synthesis, hybrid retrieval across two indices and a weighted market-context layer (SELIC trend, election cycle, regional risk). Plus RandomForest + XGBoost risk models and a LoRA fine-tune of phi-2.",
       "languages": ["Python"],
       "stack": ["RAG", "OpenAI", "FAISS", "Embeddings", "scikit-learn", "XGBoost", "Hugging Face", "PyTorch", "LLMs"]
     },
@@ -239,7 +239,7 @@
       "kind": "Work",
       "company": "ae.studio",
       "year": 2025,
-      "description": "Search over video and audio: Whisper transcription, GPT-4o frame captioning, and a local Ollama/llava path for cost-free iteration.",
+      "description": "Search over video and audio: Whisper transcription, GPT-4o frame captioning, and a local Ollama/llava setup to iterate for free.",
       "languages": ["Python"],
       "stack": ["OpenAI", "Whisper", "Ollama", "LLMs"]
     },
@@ -248,11 +248,11 @@
       "kind": "Work",
       "company": "Kyte",
       "year": 2024,
-      "description": "Driver app for a Series B car rental startup that delivers cars to your door. Joined mid-product, ramped up in under a month and was the primary engineer for two years.",
+      "description": "Driver app for a Series B car rental startup that delivers cars to your door. Joined midway, was up to speed in under a month and was the main engineer for two years.",
       "highlights": [
         "Fixed live location tracking by moving from WebSockets to HTTP updates, touching native iOS and Android code",
         "Custom embedded notification engine with any sound and vibration pattern",
-        "Migrated to Expo Camera, drastically reducing crash reports",
+        "Migrated to Expo Camera, which cut crash reports a lot",
         "Full vehicle inspection flow and Right of First Refusal for bookings",
         "Feature-flag-driven dynamic copy via Flagr, no releases needed",
         "Fixed deployment and publishing pipelines; Auth0 in the internal Fleet Tool"
@@ -281,9 +281,9 @@
       "kind": "Work",
       "company": "CondoConta",
       "year": 2020,
-      "description": "Fintech banking for Brazilian condominiums (R$19.4M raised, 550k+ users). Led the product from conception to the 1.0 launch and beyond.",
+      "description": "Fintech banking for Brazilian condominiums (R$19.4M raised, 550k+ users). Led it from the idea to the 1.0 launch and after.",
       "highlights": [
-        "Shipped 1.0 to both stores end to end: architecture, CI/CD, Java backend, AWS",
+        "Shipped 1.0 to both stores: architecture, CI/CD, Java backend, AWS",
         "Third-party financial APIs for banking, payments and Pix",
         "PDF generator for bank statements",
         "Migrated the app (3k+ files) from JavaScript to TypeScript",
@@ -301,7 +301,7 @@
       "kind": "Work",
       "company": "Salsa Technology",
       "year": 2019,
-      "description": "Architected and kicked off the AngularJS → Angular 2+ migration for a gaming/lottery platform, plus Spring MVC APIs with third-party providers.",
+      "description": "Planned and started the AngularJS → Angular 2+ migration for a gaming/lottery platform, plus Spring MVC APIs with third-party providers.",
       "languages": ["TypeScript", "Java"],
       "stack": ["Angular", "AngularJS", "Spring MVC", "Jenkins"]
     },
@@ -310,7 +310,7 @@
       "kind": "Work",
       "company": "Dimension Data",
       "year": 2017,
-      "description": "Real-time racer position tracking for one of the world's most watched sporting events: live GPS events streamed with Socket.IO and Node.js to a race progress visualization built in Angular.",
+      "description": "Live rider positions for the Tour de France: GPS events streamed with Socket.IO and Node.js to a race progress visualization built in Angular.",
       "languages": ["TypeScript", "JavaScript"],
       "stack": ["Node.js", "Socket.IO", "Angular", "OpenStreetMap"]
     },
@@ -345,11 +345,13 @@
       ]
     },
 
-    { "name": "emerson.run", "kind": "Personal", "year": 2026, "description": "This site: links, labs and experiments.", "languages": ["TypeScript"], "stack": ["React", "Vite", "Tailwind", "DaisyUI"], "links": [{ "label": "Code", "url": "https://github.com/emersondemetrio/emersondemetrio.github.io" }] },
+    { "name": "emerson.run", "kind": "Personal", "year": 2026, "description": "This site: links, labs and experiments.", "languages": ["TypeScript"], "stack": ["React", "Vite", "Tailwind"], "links": [{ "label": "Code", "url": "https://github.com/emersondemetrio/emersondemetrio.github.io" }] },
     { "name": "claude-code-mods", "kind": "Personal", "year": 2026, "description": "Customizations for Claude Code.", "languages": ["TypeScript"], "stack": ["Claude Code"], "links": [{ "label": "Code", "url": "https://github.com/emersondemetrio/claude-code-mods" }] },
     { "name": "local-agent", "kind": "Personal", "year": 2026, "description": "A local AI agent.", "languages": ["Python"], "stack": ["Agents", "LLMs"], "links": [{ "label": "Code", "url": "https://github.com/emersondemetrio/local-agent" }] },
     { "name": "slideaway", "kind": "Personal", "year": 2026, "description": "An interactive presentation tool.", "languages": ["Python", "JavaScript"], "stack": ["Svelte", "Docker"], "links": [{ "label": "Code", "url": "https://github.com/emersondemetrio/slideaway" }] },
-    { "name": "python-course", "kind": "Personal", "year": 2026, "description": "Python course material.", "languages": ["Python"], "stack": [], "links": [{ "label": "Code", "url": "https://github.com/emersondemetrio/python-course" }] },
+    { "name": "shoegaze", "kind": "Personal", "year": 2026, "description": "Every shoegaze song I ever loved, with a player.", "languages": ["JavaScript"], "stack": [], "links": [{ "label": "Site", "url": "https://emerson.run/shoegaze/" }, { "label": "Code", "url": "https://github.com/emersondemetrio/shoegaze" }] },
+    { "name": "it-newcomer", "kind": "Personal", "year": 2026, "description": "Back to IT: 168 days, one task a day, for people who studied IT once and stopped. English and Portuguese.", "languages": ["JavaScript"], "stack": [], "links": [{ "label": "Site", "url": "https://emerson.run/it-newcomer/" }, { "label": "Code", "url": "https://github.com/emersondemetrio/it-newcomer" }] },
+    { "name": "python-course", "kind": "Personal", "year": 2026, "description": "Free Python course for people who never programmed. English and Portuguese.", "languages": ["Python"], "stack": [], "links": [{ "label": "Site", "url": "https://emerson.run/python-course/" }, { "label": "Code", "url": "https://github.com/emersondemetrio/python-course" }] },
     { "name": "decision-matrix", "kind": "Personal", "year": 2026, "description": "A decision matrix tool.", "languages": ["TypeScript"], "stack": [], "links": [{ "label": "Code", "url": "https://github.com/emersondemetrio/decision-matrix" }] },
     { "name": "dotfiles", "kind": "Personal", "year": 2026, "description": "A collection of useful bash shortcuts and commands.", "languages": ["Shell", "Python", "Go"], "stack": ["Bash"], "links": [{ "label": "Code", "url": "https://github.com/emersondemetrio/dotfiles" }] },
     { "name": "task-api", "kind": "Personal", "year": 2026, "description": "An API for a task application.", "languages": ["TypeScript"], "stack": ["Node.js", "Docker"], "links": [{ "label": "Code", "url": "https://github.com/emersondemetrio/task-api" }] },

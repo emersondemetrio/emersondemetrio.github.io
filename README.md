@@ -1,9 +1,9 @@
 # Home of emerson.run
 
-[emerson.run](emerson.run)
+[emerson.run](https://emerson.run)
 
 ## Stack
 
-- [Tailwind/DaisyUI](https://daisyui.com/components/)
+- [Tailwind](https://tailwindcss.com)
 - React
 - github actions for deploy

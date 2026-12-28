@@ -219,8 +219,8 @@ export const AudioFx = () => {
 
   return (
     <Page
-      name="Audio Effects Studio"
-      description="Professional audio effects with real-time processing"
+      name="Audio FX"
+      description="Load a track, turn the knobs, download the result. It all runs in your browser."
     >
       <div className="min-h-screen bg-base-100 w-full">
         <Modal title="Downloading file" visible={isLoading}>
@@ -232,12 +232,12 @@ export const AudioFx = () => {
             <div className="flex justify-between items-start">
               {/* Left side - Title and File name */}
               <div>
-                <h1 className="text-2xl font-bold">🎵 Audio Effects Studio</h1>
+                <h1 className="text-2xl font-bold">Audio FX</h1>
                 <div className="flex items-center gap-2">
                   <span className="text-sm">
                     {isFFmpegReady
-                      ? "Audio processor ready"
-                      : `Initializing audio processor... ${Math.round(
+                      ? "FFmpeg ready"
+                      : `Loading FFmpeg... ${Math.round(
                           ffmpegLoadProgress * 100
                         )}%`}
                   </span>

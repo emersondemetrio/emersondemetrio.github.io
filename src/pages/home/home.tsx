@@ -2,6 +2,7 @@ import "./home.css";
 import { useState } from "react";
 import { Links, experiments } from "@/constants";
 import { CurrencyNow } from "@/components/currency-now/currency-now";
+import { Latest } from "@/components/latest/latest";
 import { Modal } from "@/components/modal/modal";
 import { usePasteable } from "@/pages/pasteable/hooks/use-pasteable";
 
@@ -28,7 +29,7 @@ const labelOverrides: Record<string, string> = {
 
 const handleOverrides: Record<string, string> = {
   Blog: "badcompiler",
-  Playlists: "curated on YouTube",
+  Playlists: "on YouTube",
 };
 
 const mixtapeLinks = Links.map((l) => ({
@@ -40,7 +41,7 @@ const mixtapeLinks = Links.map((l) => ({
 
 const currencyCard = {
   title: "Currency Tools",
-  blurb: "A tiny FX converter that does one thing well.",
+  blurb: "Quick conversion between EUR, USD, GBP and BRL.",
   href: null as string | null,
 };
 
@@ -63,19 +64,16 @@ export const Home = () => {
       <div className="mx-inner">
         {/* Intro */}
         <div className="mx-intro">
-          <h1 className="mx-h1">Everywhere to find me.</h1>
+          <h1 className="mx-h1">Emerson Demetrio</h1>
           <p className="mx-subline">
-            <span className="mx-desktop-only">
-              a software engineer, currently recompiling for the AI era -
-              Links, Vol. 2
-            </span>
-            <span className="mx-mobile-only">
-              a software engineer, recompiling - Vol. 2
-            </span>
+            Product and AI engineer in Florianópolis, Brazil. Mostly TypeScript, Python and AWS.
           </p>
         </div>
 
+        <Latest />
+
         {/* Category filters */}
+        <h2 className="mx-h2 mx-links-title">Find me</h2>
         <div className="mx-filters">
           {filters.map((f) => (
             <button
@@ -129,7 +127,7 @@ export const Home = () => {
             <div className="mx-experiments-header">
               <h2 className="mx-h2">Experiments</h2>
               <span className="mx-experiments-note">
-                a few small things I built for fun
+                small things I built for fun
               </span>
             </div>
             <div className="mx-experiments-grid">

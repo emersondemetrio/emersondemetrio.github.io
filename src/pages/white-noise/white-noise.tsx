@@ -763,7 +763,7 @@ export const WhiteNoise = () => {
   }, []);
 
   return (
-    <Page name="Generate White Noise" description="Rain Sound Generator Web Audio API">
+    <Page name="White Noise" description="Rain-like noise made with the Web Audio API.">
       <div className="flex flex-col items-center gap-6 w-full max-w-4xl">
         <div className="flex flex-col items-center gap-4 w-full">
           <div className="flex gap-4 w-full max-w-md">
