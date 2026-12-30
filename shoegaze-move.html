@@ -11,7 +11,8 @@
 // Browsers keep stars, grades and plays per address. This sends the ones of emerson.run along. Nothing is deleted here.
 try {
   const old = Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.startsWith('shoegaze.')));
-  location.replace('https://shoegaze.io/' + (Object.keys(old).length ? '#carry=' + encodeURIComponent(JSON.stringify(old)) : ''));
-} catch { location.replace('https://shoegaze.io/'); }
+  // A link to a song or a playlist still leads there.
+  location.replace('https://shoegaze.io/' + (Object.keys(old).length ? '#carry=' + encodeURIComponent(JSON.stringify(old)) + '&to=' + location.hash.slice(1) : location.hash));
+} catch { location.replace('https://shoegaze.io/' + location.hash); }
 </script>
 </html>
